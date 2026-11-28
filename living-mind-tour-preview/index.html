@@ -321,6 +321,26 @@ const params = new URLSearchParams(location.search);
       viewer.addEventListener('error',() => {clearTimeout(timeout);unavailable();},{once:true,signal});
     }
   });
+  function configureScrollBuild() {
+    const app = window.__swarmRebuild?.app;
+    if (!app) return;
+    app.tour = false;
+    const engine = app.engine;
+    const start = engine.start.bind(engine);
+    let requested = false, touchY;
+    const listeners = new AbortController();
+    engine.start = () => { if (requested) start(); };
+    const begin = () => { requested = true; engine.start(); };
+    addEventListener('wheel', e => { if (!e.ctrlKey && e.deltaY > 0) begin(); }, { passive:true, signal:listeners.signal });
+    addEventListener('touchstart', e => { touchY = e.touches[0]?.clientY; }, { passive:true, signal:listeners.signal });
+    addEventListener('touchmove', e => { if (touchY - e.touches[0]?.clientY > 18) begin(); }, { passive:true, signal:listeners.signal });
+    addEventListener('keydown', e => { if (['ArrowDown','PageDown','End',' '].includes(e.key)) begin(); }, { signal:listeners.signal });
+    addEventListener('lotus:swarm-exit', () => listeners.abort(), { once:true });
+    app.view.root.querySelector('[data-a="tour"]').hidden = true;
+    const style = document.createElement('style');
+    style.textContent = ".intro::after{content:'Scroll to begin ↓';position:absolute;top:100%;left:50%;transform:translateX(-50%);white-space:nowrap;color:#d5eeff;font:12px system-ui}.intro:not(.gone)::before{content:'';position:absolute;width:110px;height:110px;left:50%;top:50%;border:1px dashed #8ce3ce;border-radius:50%;transform:translate(-50%,-50%);animation:orbit 4s linear infinite}@keyframes orbit{to{transform:translate(-50%,-50%) rotate(360deg)}}";
+    app.view.root.append(style);
+  }
   launch.addEventListener('click', () => {
     if (reducedMotion.matches) {
       info.textContent = 'This tour uses motion. Scroll to explore the portfolio.';
@@ -331,6 +351,7 @@ const params = new URLSearchParams(location.search);
     if (pending) window.dispatchEvent(new Event('lotus:request-model'));
     if (window.__swarmRebuild) {
       window.__swarmRebuild.start();
+      configureScrollBuild();
       return;
     }
     launch.disabled = true;
@@ -338,6 +359,7 @@ const params = new URLSearchParams(location.search);
     const script = document.createElement('script');
     script.src = './vendor/agent-swarm.js?revision=lotus-live-3';
     script.onload = () => {
+      configureScrollBuild();
       launch.disabled = false;
       info.textContent = '';
     };
