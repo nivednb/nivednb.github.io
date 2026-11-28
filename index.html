@@ -129,7 +129,7 @@ const depots=[{x:82,y:112,name:'North depot'},{x:82,y:308,name:'South depot'}].m
   const bins=Array.from({length:3},()=>store.appendChild(document.createElement('i')));
   node.append(title,store);
   $('floor-plan').insertBefore(node,$('operations'));
-  return {...depot,id,bins,stock:0,workers:Array.from({length:3},()=>({busy:false})), readyAt:null};
+  return {...depot,id,bins,stock:0,workers:Array.from({length:8},()=>({busy:false})), readyAt:null};
 });
 // Three branches share two substations. Each installed module unlocks its downstream neighbour.
 for(const [i,bay] of bays.entries()){
@@ -189,16 +189,24 @@ function supply(depot){
   deliveries.push({depot,worker,node,time:0});
   previousWorker=worker;
 }
-function dispatch(bay,depot,worker,major=false){
+function dispatch(bay,depot,worker,major=false,assistants=[]){
   const node=svg('g',{},$('crew'));
   svg('path',{d:major?'M0 -5L5 14L11 6L20 2Z':'M-7 0L0 -7L7 0L0 7Z',fill:major?worker.cursor.color:depot.id?'#c3a1ce':'#80d9cb',stroke:'#10232c'},node);
   const variant=(bay.variant+Math.floor(random(1,patterns.length)))%patterns.length;
   const cargo=svg('path',{d:patterns[variant],fill:'#182e39',stroke:colors[variant],transform:'translate(11 7) scale(.22)','stroke-width':4},node);
+  const team=assistants.map((member,i)=>{
+    member.busy=true;
+    if(major) member.berth.dataset.home='false';
+    const marker=svg('g',{},$('crew'));
+    svg('path',{d:i===0?'M-6 0L0 -6L6 0L0 6Z':'M-5 -5H5V5H-5Z',
+      fill:major?member.cursor.color:i===0?'#e8ca91':'#b0d7dc',stroke:'#10232c'},marker);
+    return {member,marker};
+  });
   worker.busy=true;
   if(major) worker.berth.dataset.home='false';
   else stock(depot,-1);
   bay.lamp.style.background='#ffce9c';
-  jobs.push({worker,depot,bay,node,cargo,variant,major,time:0,travel:major?3.8:random(2,3.4),installed:false});
+  jobs.push({worker,depot,bay,node,cargo,variant,major,team,time:0,travel:major?3.8:random(2,3.4),installed:false});
 }
 function routePoint(node,from,to,t,via=[]){
   const eased=t*t*(3-2*t);
@@ -279,11 +287,11 @@ function damage(targets,major=false){
   const escalation=bays.filter(bay=>bay.damage).length>=3;
   if(escalation) for(const bay of bays.filter(bay=>bay.damage)) markDamage(bay,true);
   $('repair-status').textContent=major||escalation
-    ? 'Branch failure. N.Engine is sending builders.'
+    ? 'Branch failure. N.Engine is sending repair teams.'
     : bayMessage(targets[0]);
 }
 function bayMessage(bay){
-  return 'Bay damaged. '+bay.depot.name+' will send a crew.';
+  return 'Bay damaged. '+bay.depot.name+' will send a three-worker crew.';
 }
 for(const [i,bay] of bays.entries()){
   bay.group.removeAttribute('aria-hidden');
@@ -328,16 +336,17 @@ function service(dt){
       deliveries.splice(i,1);
     }
   }
-  if(jobs.length<7&&clock>=nextDispatch){
+  if(jobs.length<9&&clock>=nextDispatch){
     const pending=bays.filter(b=>b.needsWork&&!jobs.some(job=>job.bay===b)).sort((a,b)=>Number(!!b.damage)-Number(!!a.damage)||a.due-b.due);
     for(const bay of pending){
       const depot=bay.depot;
       const major=bay.damage==='major';
-      const worker=major
-        ? [...residents.values()].find(w=>w.berth.dataset.home==='true')
-        : depot.workers.find(w=>!w.busy);
-      if(!worker||(!major&&(!depot.stock||depot.readyAt===null))) continue;
-      dispatch(bay,depot,worker,major);
+      const pool=major
+        ? [...residents.values()].filter(w=>w.berth.dataset.home==='true')
+        : depot.workers.filter(w=>!w.busy);
+      const count=bay.damage?3:1;
+      if(pool.length<count||(!major&&(!depot.stock||depot.readyAt===null))) continue;
+      dispatch(bay,depot,pool[0],major,pool.slice(1,count));
       nextDispatch=clock+random(.25,.65);
       break;
     }
@@ -345,12 +354,30 @@ function service(dt){
   for(const job of jobs){
     const {bay,node,cargo,variant,travel}=job;
     const time=job.time+=dt*(job.major?1:1.6);
-    const route=Math.max(0,Math.min(1,time/travel,(2*travel+1.4-time)/travel));
+    const survey=job.team.length?travel+.6:0;
+    const install=survey+travel+1.8;
+    const finish=install+travel;
+    const origin=job.major?dock:[job.depot.x,job.depot.y];
     const aisle=bayAisle(job.depot,bay);
-    routePoint(node,job.major?dock:[job.depot.x,job.depot.y],[bay.x-12,bay.y],route,
-      job.major?[[dock[0],18],[82,18],...aisle]:aisle);
+    const waypoints=job.major?[[dock[0],18],[82,18],...aisle]:aisle;
+    const move=(actor,delay,x,y)=>{
+      const progress=Math.max(0,Math.min(1,(time-delay)/travel,(finish-time)/travel));
+      actor.setAttribute('visibility',time>delay?'visible':'hidden');
+      routePoint(actor,origin,[bay.x+x,bay.y+y],progress,waypoints);
+    };
+    move(node,survey,-12,9);
+    job.team.forEach(({marker},i)=>move(marker,i===0?0:survey*.62,i===0?-24:19,-14));
     if(time>=travel&&!job.installed) bay.part.setAttribute('opacity','.42');
-    if(time>=travel+1.4&&!job.installed){
+    if(job.team.length&&time>=travel&&time<install){
+      bay.lamp.style.background=time<survey+travel?'#ffce9c':'#89e3d0';
+      if(time>=survey+travel){
+        const [first,second]=job.team;
+        point(first.marker,bay.x-22,bay.y-11);
+        point(second.marker,bay.x+19,bay.y-11);
+      }
+    }
+    job.finish=finish;
+    if(time>=install&&!job.installed){
       if(bay.live&&!bay.damage){
         cargo.setAttribute('d',patterns[bay.variant]);
         cargo.setAttribute('stroke','#a37a64');
@@ -379,8 +406,13 @@ function service(dt){
   }
   for(let i=jobs.length-1;i>=0;i--){
     const job=jobs[i];
-    if(job.time<2*job.travel+1.4) continue;
+    if(job.time<job.finish) continue;
     job.node.remove();
+    for(const {member,marker} of job.team){
+      marker.remove();
+      member.busy=false;
+      if(job.major) member.berth.dataset.home='true';
+    }
     job.worker.busy=false;
     if(job.major) job.worker.berth.dataset.home='true';
     job.bay.due=job.bay.damage?clock:clock+random(8,19);
