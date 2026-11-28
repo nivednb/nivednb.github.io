@@ -1,159 +1,129 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nived NB — Living Mind & MyPod</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nived NB</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0c171e;color:#f0f6f4;font:16px system-ui}
-main{max-width:1050px;margin:auto;padding:clamp(20px,5vw,70px)}
-header{display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap;margin-bottom:20px}
-h1{margin:0;font-size:clamp(36px,7vw,78px);letter-spacing:-.055em;line-height:1}
-p{color:#a9c6c6;margin:10px 0 0}button{background:#152731;color:inherit;border:1px solid #547079;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}button[hidden]{display:none}
-svg{display:block;width:100%;height:auto;overflow:hidden;background:#101f28;border:1px solid #334c58;border-radius:16px}
-a{cursor:pointer}a:focus-visible rect,a:hover rect{stroke:#fff;stroke-width:3}
-.rail{fill:none;stroke:#395763;stroke-width:2;stroke-dasharray:5 7}
-.tile{fill:#203a46;stroke:#7aa7aa;stroke-width:1.5}.name{fill:#f0f6f4;font-weight:650;font-size:27px}.desc{fill:#bad4d4;font-size:16px}.arrow{fill:#b7ded4;font-size:23px}
-.marker{pointer-events:none}.pin{fill:#53717b}.locked{fill:#ffd796}.service-ring{fill:none;stroke:#79efce;stroke-width:2;pointer-events:none}.pin.servicing{fill:#a0ffe2}
+*{box-sizing:border-box}body{margin:0;background:#101b24;color:#f3f2e8;font:16px system-ui}
+main{max-width:1000px;margin:auto;padding:clamp(20px,5vw,65px)}h1{font-size:clamp(40px,8vw,88px);letter-spacing:-.06em;line-height:1;margin:0}
+p{color:#b7c7ca}a{color:inherit}svg{width:100%;height:auto;display:block}
+a:focus-visible rect,a:hover rect{stroke:#fff;stroke-width:3}
+button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+#scene{background:#132632;border-radius:16px;border:1px solid #365361}
+#loading{position:absolute;inset:20vh 0 auto;text-align:center}
+#queue{width:180px;margin:auto}.queued{transform-origin:90px 90px;animation:orbit 2s linear infinite}
+.queued:nth-of-type(2){animation-delay:-.67s}.queued:nth-of-type(3){animation-delay:-1.34s}
+@keyframes orbit{from{transform:rotate(0) translateX(0)}to{transform:rotate(360deg) translateX(12px)}}
+.controls{display:flex;gap:8px;margin-top:12px}.controls[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.queued{animation:none}}
 </style>
-<main>
-<header><div><h1>Nived NB</h1><p>Engineering, interactive systems, and music.</p></div><button hidden id="motion" type="button">Pause construction</button><button hidden id="skip" type="button">Skip to links</button></header>
-<svg viewBox="0 0 640 370" aria-label="Nemix workshop and project entrances">
-<rect x="24" y="50" width="146" height="270" rx="16" fill="#152932" stroke="#496972"/>
-<text x="43" y="82" fill="#c4dbdb" font-size="15">Nemix workshop</text>
-<path class="rail" d="M90 184H227V98H303 M227 184V272H303"/>
-<g fill="none" stroke="#45636f" stroke-width="2">
-<rect x="298" y="46" width="306" height="112" rx="12"/><rect x="298" y="220" width="306" height="112" rx="12"/>
-</g>
-<a href="/living-mind-tour-preview/" aria-label="Living Mind" id="mind"><g transform="translate(306 54)">
-<rect class="tile" width="290" height="96" rx="8"/><circle class="service-ring" cx="12" cy="12" r="8" opacity="0"/><circle class="pin" cx="12" cy="12" r="4"/><text class="name" x="22" y="43">Living Mind</text><text class="desc" x="22" y="70">Digital engineering portfolio</text><text class="arrow" x="246" y="52">↗</text>
-</g></a>
-<a href="/MyPod/" aria-label="MyPod" id="pod"><g transform="translate(306 228)">
-<rect class="tile" width="290" height="96" rx="8"/><circle class="service-ring" cx="12" cy="12" r="8" opacity="0"/><circle class="pin" cx="12" cy="12" r="4"/><text class="name" x="22" y="43">MyPod</text><text class="desc" x="22" y="70">Offline music player</text><text class="arrow" x="246" y="52">↗</text>
-</g></a>
-<g id="crew" class="marker" hidden style="display:none">
-<g id="carrier"><rect x="-15" y="-8" width="30" height="14" rx="3" fill="#eac183"/><circle cx="-9" cy="7" r="4"/><circle cx="9" cy="7" r="4"/></g>
-<g id="fastener"><path d="M-13 -8H7L13 0L7 8H-13Z" fill="#7ee1cb"/><path d="M10 0h12" stroke="#c9fff0" stroke-width="4"/></g>
-<g id="relay"><circle r="9" fill="#dabcfa"/><path d="M0 0h16" stroke="#e6d4ff" stroke-width="3"/></g>
-</g>
+<div id="loading" hidden role="status"><svg id="queue" viewBox="0 0 180 180" aria-hidden="true">
+<circle cx="90" cy="90" r="58" fill="none" stroke="#395765" stroke-dasharray="3 5"/>
+<path d="M70 75H110V105H70Z M78 82H102V98H78Z" fill="#6eacaa" fill-rule="evenodd"/>
+<circle class="queued" cx="90" cy="34" r="5" fill="#ffe0a5"/><circle class="queued" cx="90" cy="34" r="5" fill="#8ce3ce"/><circle class="queued" cx="90" cy="34" r="5" fill="#c3a4f5"/>
+</svg>Preparing the workshop…</div>
+<main id="presentation">
+<header><h1>Nived NB</h1><p>Engineering, interactive systems, and music.</p></header>
+<svg id="scene" viewBox="0 0 620 390" aria-label="Nemix workshop, Living Mind and MyPod">
+<path id="architecture" d="M22 20H598V370H22Z M164 58V333 M180 201H572" fill="none" stroke="#547580" stroke-width="2"/>
+<g id="workhouse"><rect x="36" y="87" width="108" height="214" rx="10" fill="#203c46" stroke="#7ca6a8"/><text x="90" y="115" text-anchor="middle" font-size="14" fill="#dcf2ef">WORKSHOP</text><path d="M66 250H119V280H66Z" fill="#10232c" stroke="#789e9e"/></g>
+<path id="routes" d="M119 265H193V124H251 M193 265H251" stroke="#517480" stroke-width="2" stroke-dasharray="5 6" fill="none"/>
+<g id="landing"><rect x="241" y="217" width="341" height="122" rx="13" fill="none" stroke="#577a85"/><rect x="241" y="64" width="341" height="122" rx="13" fill="none" stroke="#577a85"/></g>
+<a id="mind" href="/living-mind-tour-preview/" aria-label="Living Mind"><g><rect x="251" y="74" width="321" height="102" rx="9" fill="#294954" stroke="#82b4ad"/><text x="276" y="116" font-size="28" font-weight="650" fill="#f7f5e9">Living Mind ↗</text><text x="276" y="146" font-size="18" fill="#c8e0de">Digital engineering portfolio</text></g></a>
+<a id="pod" href="/MyPod/" aria-label="MyPod"><g><rect x="251" y="227" width="321" height="102" rx="9" fill="#3c4358" stroke="#aeaad3"/><text x="276" y="269" font-size="28" font-weight="650" fill="#f7f5e9">MyPod ↗</text><text x="276" y="299" font-size="18" fill="#ded7ea">Offline music player</text></g></a>
+<g id="rail" visibility="hidden"><path d="M304 352h192" stroke="#597680" stroke-width="7"/><path id="installed" d="M389 352h22" stroke="#9de8d8" stroke-width="7" opacity="0"/><path id="fault" d="M389 352h22" stroke="#ffc180" stroke-width="7" opacity="0"/><path id="spare" d="M0 0h22" stroke="#9de8d8" stroke-width="7" opacity="0"/></g>
+<path id="builder" d="M0 0L6 17L9 10L16 8Z" fill="#c5eee8" visibility="hidden"/>
+<g id="crew" visibility="hidden" pointer-events="none"><path id="carrier" d="M-11 5H11V-5H-11Z" fill="#ffd99a"/><path id="repair" d="M-8 -7H6L13 0L6 7H-8Z" fill="#9ce5cc"/></g>
 </svg>
+<div class="controls" id="controls" hidden><button id="skip">Skip construction</button><button id="pause">Pause workshop</button></div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const crew = $('crew');
-const motion = $('motion');
-const skip = $('skip');
-const cards = [$('mind'), $('pod')];
-const origin = [164,186];
-const dock = [306,151];
-const clamp = value => Math.max(0, Math.min(1,value));
-function move(node, from, to, time) {
-  const t = clamp(time);
-  const eased = t*t*(3-2*t);
-  node.setAttribute('transform', 'translate(' + (from[0]+(to[0]-from[0])*eased) + ' ' + (from[1]+(to[1]-from[1])*eased) + ')');
-}
-function dockCard(index, time) {
-  const card = cards[index];
-  const y = index ? 228 : 54;
-  const released = time >= 3;
-  const panel = card.firstElementChild;
-  const loaded = clamp(time/1.6);
-  move(panel, [34,index ? 190 : 90], [306,y], loaded);
-  panel.style.opacity = time <= 0 ? '.35' : '1';
-  card.style.pointerEvents = released ? '' : 'none';
-  card.setAttribute('tabindex',released ? '0' : '-1');
-  card.setAttribute('aria-disabled',String(!released));
-  panel.querySelector('.pin').classList.toggle('locked',time >= 2.55);
-  panel.querySelectorAll('text').forEach(el => {el.style.opacity=String(clamp((time-2.55)/.45));});
-}
-let elapsed=0, last, paused=false, done=false, frameId;
-function render() {
-  const second=elapsed>=3.5;
-  const time=elapsed-(second?3.5:0);
-  dockCard(0,elapsed);
-  dockCard(1,elapsed-3.5);
-  const y=second?240:66;
-  const start=second?dock:origin;
-  const worker=second?$('relay'):$('carrier');
-  move(worker, start, [436,y+84],time/1.6);
-  if(time>=2.05) move(worker,[436,y+84],start,(time-2.05)/1.35);
-  move($('fastener'),[90,256],[296,y],(time-1.2)/.85);
-  if(time>=2.05 && time<2.55) move($('fastener'),[296,y],[296,y],1);
-  if(time>=2.55) move($('fastener'),[296,y],[90,256],(time-2.55)/.85);
-  if(!second) move($('relay'),dock,dock,0);
-  $('relay').style.display=elapsed>=3.5?'':'none';
-  if(second) move($('carrier'),origin,origin,0);
-}
-// The finished entrances stay interactive while the crew makes occasional service rounds.
-const serviceVisits = [
-  {node:$('fastener'), home:[90,256], target:[296,66], period:24, start:1.5},
-  {node:$('relay'), home:dock, target:[302,240], period:31, start:8}
-].map((visit,index)=>({...visit,pin:cards[index].querySelector('.pin'),ring:cards[index].querySelector('.service-ring')}));
-let ambientFrame;
-function maintain(now) {
-  const t = (now - ambientStart)/1000;
-  for (const visit of serviceVisits) {
-    const phase = (t + visit.period - visit.start) % visit.period;
-    const working = phase >= 2 && phase < 3.6;
-    if (phase < 2) move(visit.node,visit.home,visit.target,phase/2);
-    else if (working) {
-      const stroke = 4*Math.sin((phase-2)*Math.PI*5);
-      move(visit.node,visit.target,[visit.target[0]-stroke,visit.target[1]],1);
-    } else if (phase < 5.6) move(visit.node,visit.target,visit.home,(phase-3.6)/2);
-    else move(visit.node,visit.home,visit.home,0);
-    visit.pin.classList.toggle('servicing',working);
-    visit.ring.setAttribute('opacity',working ? '.9' : '0');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const builds = [
+  [document.querySelector('header'),0,550],
+  [$('architecture'),200,950],[$('workhouse'),850,850],[$('routes'),1300,800],
+  [$('landing'),1800,800],[$('mind'),2300,900],[$('pod'),2900,900]
+];
+let paused=false, complete=false, elapsed=0, last;
+function point(node,x,y){node.setAttribute('transform','translate('+x+' '+y+')')}
+function travel(node,a,b,t){t=Math.max(0,Math.min(1,t));point(node,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t)}
+function reveal(node,progress){
+  const p=Math.max(0,Math.min(1,progress));
+  node.style.opacity=p===0?'0':'1';
+  if(node instanceof SVGPathElement && (node.id==='architecture'||node.id==='routes') && p<1){
+    node.style.strokeDasharray=node.getTotalLength();
+    node.style.strokeDashoffset=(1-p)*node.getTotalLength();
+    return;
   }
-  ambientFrame=requestAnimationFrame(maintain);
+  node.style.strokeDasharray='';
+  node.style.strokeDashoffset='';
+  node.style.clipPath=p<1?'inset(0 '+100*(1-p)+'% 0 0)':'';
 }
-let ambientStart, ambientPausedAt;
-function finish() {
-  done=true;
-  cancelAnimationFrame(frameId);
-  dockCard(0,4);
-  dockCard(1,4);
-  move($('carrier'), origin, origin, 0);
-  move($('fastener'), [90,256], [90,256], 0);
-  move($('relay'), dock, dock, 0);
-  const hadFocus=document.activeElement===motion || document.activeElement===skip;
-  skip.hidden=true;
-  motion.textContent='Pause workshop';
-  ambientStart=performance.now();
-  ambientFrame=requestAnimationFrame(maintain);
-  if(hadFocus) cards[0].focus();
-}
-function tick(now) {
-  if(done)return;
-  if(last!==undefined && !paused) elapsed+=Math.min(.05,(now-last)/1000);
-  last=now;
-  if(elapsed>=7) {finish();return;}
-  render();
-  frameId=requestAnimationFrame(tick);
-}
-cards.forEach(card=>card.addEventListener('click',event=>{
-  if(card.getAttribute('aria-disabled')==='true') event.preventDefault();
-}));
-if(!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  crew.style.display='';
-  motion.hidden=skip.hidden=false;
-  render();
-  frameId=requestAnimationFrame(tick);
-  motion.addEventListener('click',()=>{
-    if(done) {
-      if(ambientFrame) {
-        cancelAnimationFrame(ambientFrame);
-        ambientFrame=0;
-        ambientPausedAt=performance.now();
-        motion.textContent='Resume workshop';
-      } else {
-        ambientStart+=performance.now()-ambientPausedAt;
-        ambientFrame=requestAnimationFrame(maintain);
-        motion.textContent='Pause workshop';
-      }
-      return;
+function build(t){
+  let active;
+  for(const [node,start,length] of builds){
+    const p=(t-start)/length;
+    reveal(node,p);
+    if(p>0&&p<1&&node instanceof SVGElement) active={node,p};
+    if(node.matches('a')){
+      node.setAttribute('tabindex',p>=1?'0':'-1');
+      node.style.pointerEvents=p>=1?'':'none';
     }
-    paused=!paused;
-    motion.textContent=paused?'Resume construction':'Pause construction';
-  });
-  skip.addEventListener('click',finish);
+  }
+  const builder=$('builder');
+  builder.setAttribute('visibility',active?'visible':'hidden');
+  if(active){const b=active.node.getBBox();point(builder,b.x+b.width*active.p,b.y+b.height*.65);}
 }
-</script>
-</html>
+function openWorkshop(){
+  complete=true;
+  build(Infinity);
+  $('crew').setAttribute('visibility','visible');
+  $('rail').setAttribute('visibility','visible');
+  $('skip').hidden=true;
+  if(document.activeElement===$('skip')) $('mind').focus();
+}
+const dock=[120,265], source=[335,352], joint=[389,352];
+function service(seconds){
+  const cycle=Math.floor(seconds/20), t=seconds%20;
+  const offset=cycle%2 ? 16 : 0;
+  const target=[joint[0]+offset,joint[1]];
+  const carrier=$('carrier'), repair=$('repair');
+  travel(carrier,dock,source,t/2);
+  if(t>=2) travel(carrier,source,dock,(t-3)/2);
+  travel(repair,dock,source,(t-4)/2.5);
+  if(t>=7) travel(repair,source,target,(t-7)/2);
+  if(t>=10.5) travel(repair,target,dock,(t-10.5)/3);
+  point($('fault'),offset,0);
+  $('fault').style.opacity=t>=3&&t<9?'1':'0';
+  $('fault').setAttribute('stroke',t>=7?'#132632':'#ffc180');
+  $('spare').style.opacity=t>=7&&t<9?'1':'0';
+  point($('installed'),offset,0);
+  $('installed').style.opacity=t>=9?'1':'0';
+  travel($('spare'),source,target,(t-7)/2);
+}
+function frame(now){
+  if(last!==undefined&&!paused) elapsed+=Math.min(45,now-last);
+  last=now;
+  if(!paused){
+    if(elapsed<3900) build(elapsed);
+    else {
+      if(!complete) openWorkshop();
+      service((elapsed-3900)/1000);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+if(!reduced){
+  $('presentation').hidden=true;
+  $('loading').hidden=false;
+  // The shell remains visible while fonts and the presentation are prepared.
+  Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,1500))]).then(()=>{
+    $('loading').hidden=true;
+    build(0);
+    $('presentation').hidden=false;
+    $('controls').hidden=false;
+    requestAnimationFrame(frame);
+  });
+  $('skip').onclick=()=>{elapsed=3900;openWorkshop();service(0);$('mind').focus()};
+  $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume workshop':'Pause workshop'};
+}
+</script></html>
