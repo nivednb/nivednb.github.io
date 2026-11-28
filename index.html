@@ -1,12 +1,14 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nived NB</title>
+<script>if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('building');</script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101b24;color:#f3f2e8;font:16px system-ui}
 main{max-width:1000px;margin:auto;padding:clamp(20px,5vw,65px)}h1{font-size:clamp(40px,8vw,88px);letter-spacing:-.06em;line-height:1;margin:0}
 p{color:#b7c7ca}a{color:inherit}svg{width:100%;height:auto;display:block}
 a:focus-visible rect,a:hover rect{stroke:#fff;stroke-width:3}
 button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+.building #presentation{visibility:hidden}.building #loading{display:block}.scene-pending{background:transparent!important;border-color:transparent!important}
 #scene{background:#132632;border-radius:16px;border:1px solid #365361}
 #loading{position:absolute;inset:20vh 0 auto;text-align:center}
 #queue{width:180px;margin:auto}.queued{transform-origin:90px 90px;animation:orbit 2s linear infinite}
@@ -39,10 +41,14 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const builds = [
-  [document.querySelector('header'),0,550],
-  [$('architecture'),200,950],[$('workhouse'),850,850],[$('routes'),1300,800],
-  [$('landing'),1800,800],[$('mind'),2300,900],[$('pod'),2900,900]
+  [document.querySelector('header'),600,1000],
+  [$('architecture'),0,1000],[$('workhouse'),1000,850],[$('routes'),1750,800],
+  [$('landing'),2200,800],[$('mind'),2850,1100],[$('pod'),3600,1100]
 ];
+const heading=document.querySelector('h1');
+const headingText=heading.textContent;
+const scene=$('scene');
+const buildEnd=4700;
 let paused=false, complete=false, elapsed=0, last;
 function point(node,x,y){node.setAttribute('transform','translate('+x+' '+y+')')}
 function travel(node,a,b,t){t=Math.max(0,Math.min(1,t));point(node,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t)}
@@ -59,10 +65,19 @@ function reveal(node,progress){
   node.style.clipPath=p<1?'inset(0 '+100*(1-p)+'% 0 0)':'';
 }
 function build(t){
+  scene.classList.toggle('scene-pending',t<1000);
+  heading.textContent=headingText.slice(0,Math.floor(Math.min(1,Math.max(0,(t-600)/850))*headingText.length));
   let active;
   for(const [node,start,length] of builds){
     const p=(t-start)/length;
     reveal(node,p);
+    if(node.matches('a')){
+      const progress=Math.max(0,Math.min(1,p));
+      const y=node.id==='mind'?74:227;
+      const part=node.firstElementChild;
+      point(part,-135*(1-progress),(265-y)*(1-progress));
+      node.style.clipPath='';
+    }
     if(p>0&&p<1&&node instanceof SVGElement) active={node,p};
     if(node.matches('a')){
       node.setAttribute('tabindex',p>=1?'0':'-1');
@@ -104,10 +119,10 @@ function frame(now){
   if(last!==undefined&&!paused) elapsed+=Math.min(45,now-last);
   last=now;
   if(!paused){
-    if(elapsed<3900) build(elapsed);
+    if(elapsed<buildEnd) build(elapsed);
     else {
       if(!complete) openWorkshop();
-      service((elapsed-3900)/1000);
+      service((elapsed-buildEnd)/1000);
     }
   }
   requestAnimationFrame(frame);
@@ -116,14 +131,15 @@ if(!reduced){
   $('presentation').hidden=true;
   $('loading').hidden=false;
   // The shell remains visible while fonts and the presentation are prepared.
-  Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,1500))]).then(()=>{
+  Promise.all([new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,1500))])]).then(()=>{
     $('loading').hidden=true;
     build(0);
+    document.documentElement.classList.remove('building');
     $('presentation').hidden=false;
     $('controls').hidden=false;
     requestAnimationFrame(frame);
   });
-  $('skip').onclick=()=>{elapsed=3900;openWorkshop();service(0);$('mind').focus()};
+  $('skip').onclick=()=>{elapsed=buildEnd;openWorkshop();service(0);$('mind').focus()};
   $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume workshop':'Pause workshop'};
 }
 </script></html>
