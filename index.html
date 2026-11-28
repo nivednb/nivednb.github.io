@@ -25,6 +25,9 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 .bay{position:absolute;width:20.56%;height:23.33%;transform:translate(-50%,-50%);border:1px solid #355562;border-radius:clamp(4px,1vw,12px);background:#142b37}
 .bay svg{position:absolute;left:23%;top:22%;width:54%;height:56%}
 .bay-lamp{position:absolute;right:9%;top:13%;width:6%;aspect-ratio:1;border-radius:50%;background:#7bb8b0}
+.depot{width:16%;height:21%;display:grid;place-content:center;text-align:center;border-color:#527f86;background:#183641;color:#b5dad9;font-size:clamp(7px,1.25vw,12px)}
+.depot-store{display:flex;gap:3px;justify-content:center;margin-top:5px;min-height:5px}
+.depot-store i{width:4px;height:5px;background:#4e6670}.depot-store i[data-stock=true]{background:#e5c587}
 #operations{position:absolute;inset:0;height:100%;overflow:visible;pointer-events:none}
 [data-layout=right] header{text-align:right}
 [data-layout=right] .workshop{grid-template-columns:minmax(0,3fr) minmax(70px,1fr)}
@@ -109,7 +112,25 @@ const bays=bayCoordinates.map(([x,y],id)=>{
   part.setAttribute('stroke',colors[variant]);
   return {x,y,part,lamp,variant,due:random(2,18),needsWork:false};
 });
-const jobs=[];
+const depots=[{x:82,y:112,name:'North depot'},{x:82,y:308,name:'South depot'}].map((depot,id)=>{
+  const node=document.createElement('div');
+  node.className='bay depot';
+  node.style.left=depot.x/7.2+'%';
+  node.style.top=depot.y/4.2+'%';
+  const title=document.createElement('span');
+  title.textContent=depot.name;
+  const store=document.createElement('div');
+  store.className='depot-store';
+  const bins=Array.from({length:3},()=>store.appendChild(document.createElement('i')));
+  node.append(title,store);
+  $('floor-plan').insertBefore(node,$('operations'));
+  return {...depot,id,bins,stock:0,workers:Array.from({length:3},()=>({busy:false})), traces:[], readyAt:null};
+});
+const jobs=[], deliveries=[];
+function stock(depot,amount){
+  depot.stock+=amount;
+  depot.bins.forEach((bin,i)=>bin.dataset.stock=i<depot.stock);
+}
 let paused=false, last, dock, clock=0, nextDispatch=0, raf, previousWorker;
 function center(node){
   const box=node.getBoundingClientRect();
@@ -131,20 +152,29 @@ function register(cursor){
   residents.set(cursor.id,{cursor,berth});
 }
 
-function dispatch(bay){
-  const workers=[...residents.values()].filter(worker=>worker.berth.dataset.home==='true');
-  const available=workers.filter(worker=>worker!==previousWorker);
-  const pool=available.length?available:workers;
-  const worker=pool[Math.floor(Math.random()*pool.length)];
+function supply(depot){
+  const worker=[...residents.values()].find(w=>w.berth.dataset.home==='true'&&w!==previousWorker);
   if(!worker) return;
+  worker.berth.dataset.home='false';
   const node=svg('g',{},$('crew'));
   svg('path',{d:'M0 0L5 17L9 10L17 7Z',fill:worker.cursor.color,stroke:'#10232c'},node);
-  const variant=(bay.variant+Math.floor(random(1,patterns.length)))%patterns.length;
-  const cargo=svg('path',{d:patterns[variant],fill:'#182e39',stroke:colors[variant],transform:'translate(21 14) scale(.27)','stroke-width':4},node);
-  worker.berth.dataset.home='false';
-  bay.lamp.style.background='#ffce9c';
-  jobs.push({worker,bay,node,cargo,variant,time:0,travel:random(2,3.4),installed:false});
+  svg('rect',{x:13,y:12,width:13,height:8,rx:2,fill:'#e5c587'},node);
+  deliveries.push({depot,worker,node,time:0});
   previousWorker=worker;
+}
+function dispatch(bay,depot,worker){
+  const node=svg('g',{},$('crew'));
+  svg('path',{d:'M-5 0L0 -5L5 0L0 5Z',fill:depot.id?'#c3a1ce':'#80d9cb',stroke:'#10232c'},node);
+  const variant=(bay.variant+Math.floor(random(1,patterns.length)))%patterns.length;
+  const cargo=svg('path',{d:patterns[variant],fill:'#182e39',stroke:colors[variant],transform:'translate(11 7) scale(.22)','stroke-width':4},node);
+  worker.busy=true;
+  stock(depot,-1);
+  bay.lamp.style.background='#ffce9c';
+  jobs.push({worker,depot,bay,node,cargo,variant,time:0,travel:random(2,3.4),installed:false});
+}
+function routePoint(node,from,to,t){
+  const eased=t*t*(3-2*t);
+  point(node,from[0]+(to[0]-from[0])*eased,from[1]+(to[1]-from[1])*eased-22*Math.sin(Math.PI*eased));
 }
 function service(dt){
   clock+=dt;
@@ -154,23 +184,60 @@ function service(dt){
       bay.lamp.style.background='#d88e57';
     }
   }
-  if(jobs.length<2&&clock>=nextDispatch){
-    const bay=bays.filter(b=>b.needsWork&&!jobs.some(job=>job.bay===b)).sort((a,b)=>a.due-b.due)[0];
-    if(bay){dispatch(bay);nextDispatch=clock+random(1.1,2.8);}
+  for(const depot of depots){
+    if(depot.stock<1&&clock>1+depot.id&&!deliveries.some(d=>d.depot===depot)) supply(depot);
+  }
+  for(let i=deliveries.length-1;i>=0;i--){
+    const d=deliveries[i];
+    d.time+=dt;
+    routePoint(d.node,dock,[d.depot.x,d.depot.y],Math.max(0,Math.min(1,d.time/2.5,(5.5-d.time)/2.5)));
+    if(d.time>=3&&!d.delivered){
+      stock(d.depot,3);
+      if(d.depot.readyAt===null){
+        d.depot.readyAt=clock;
+        const field=svg('g',{},$('crew'));
+        d.depot.traces=Array.from({length:8},(_,i)=>({
+          node:svg('circle',{r:i%3?2.2:3,fill:d.depot.id?'#bb9fca':'#79cbbf',opacity:0},field),
+          bay:bays[d.depot.id*6+i%3],
+          period:random(8,14)
+        }));
+      }
+      d.node.lastElementChild.remove();
+      d.delivered=true;
+    }
+    if(d.time>=5.5){
+      d.worker.berth.dataset.home='true';
+      d.node.remove();
+      deliveries.splice(i,1);
+    }
+  }
+  // Small traces represent local traffic at a distance, with no task history.
+  for(const depot of depots){
+    depot.traces.forEach(({node,bay,period},i)=>{
+      const age=clock-depot.readyAt-i*.54;
+      if(age<0) return;
+      const phase=age%period;
+      const outbound=Math.max(0,Math.min(1,phase/3,(7-phase)/3));
+      node.setAttribute('opacity',phase<7?Math.min(.7,outbound*3):0);
+      routePoint(node,[depot.x,depot.y],[bay.x-52+i*3,bay.y+33],outbound);
+    });
+  }
+  if(jobs.length<4&&clock>=nextDispatch){
+    const pending=bays.filter(b=>b.needsWork&&!jobs.some(job=>job.bay===b)).sort((a,b)=>a.due-b.due);
+    for(const bay of pending){
+      const depot=depots[Number(bay.y>210)];
+      const worker=depot.workers.find(w=>!w.busy);
+      if(!worker||!depot.stock) continue;
+      dispatch(bay,depot,worker);
+      nextDispatch=clock+random(.6,1.5);
+      break;
+    }
   }
   for(const job of jobs){
     const {bay,node,cargo,variant,travel}=job;
     const time=job.time+=dt;
     const route=Math.max(0,Math.min(1,time/travel,(2*travel+1.4-time)/travel));
-    const t=route*route*(3-2*route);
-    const ramp=[82,28];
-    if(t<.36){
-      const k=t/.36;
-      point(node,dock[0]+(ramp[0]-dock[0])*k,dock[1]+(ramp[1]-dock[1])*k);
-    }else{
-      const k=(t-.36)/.64;
-      point(node,ramp[0]+(bay.x-12-ramp[0])*k,ramp[1]+(bay.y-ramp[1])*k-28*Math.sin(Math.PI*k));
-    }
+    routePoint(node,[job.depot.x,job.depot.y],[bay.x-12,bay.y],route);
     if(time>=travel&&!job.installed) bay.part.setAttribute('opacity','.42');
     if(time>=travel+1.4&&!job.installed){
       cargo.setAttribute('d',patterns[bay.variant]);
@@ -187,7 +254,7 @@ function service(dt){
     const job=jobs[i];
     if(job.time<2*job.travel+1.4) continue;
     job.node.remove();
-    job.worker.berth.dataset.home='true';
+    job.worker.busy=false;
     job.bay.due=clock+random(21,39);
     job.bay.needsWork=false;
     jobs.splice(i,1);
@@ -239,6 +306,9 @@ if(!reduced){
     const app=window.__swarmRebuild?.app;
     if(!app?.view){finishOpening();return;}
     const {view,engine}=app;
+    app.speedIx=0;
+    engine.speed=1;
+    view.root.querySelector('[data-a="speed"]').textContent='1×';
     // Keep the real page covered while the reference engine measures and paints it.
     view.bg.style.transition='none';
     view.bg.style.opacity='1';
