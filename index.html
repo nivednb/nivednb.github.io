@@ -19,8 +19,11 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 #landing a:hover,#landing a:focus-visible{outline:2px solid #f3f2e8}
 #landing strong{display:block;font-size:clamp(17px,3vw,30px)}
 #landing span{display:block;color:#d5e0e4;font-size:clamp(11px,1.8vw,16px)}
-#operations{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#operations[hidden]{display:none}
+#floor{margin-top:14px;background:#111f2a;border:1px solid #365361;border-radius:16px;padding:clamp(9px,2vw,22px)}
+#floor[hidden]{display:none}#operations{overflow:visible;pointer-events:none}
+#floor h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px;color:#b7d7d6}
+#operations .frame{fill:#132935;stroke:#365866}
+#operations .track{fill:none;stroke:#446976;stroke-width:2;stroke-dasharray:3 6}
 #loading{position:fixed;inset:0;display:grid;place-content:center;background:#101b24;text-align:center;z-index:1}
 #loading[hidden]{display:none}.building #loading[hidden]{display:grid}
 #queue{width:180px;margin:auto}.queued{transform-origin:90px 90px;animation:orbit 2s linear infinite}
@@ -44,9 +47,16 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
     <a id="pod" href="/MyPod/"><strong>MyPod ↗</strong><span>Offline music player</span></a>
   </nav>
 </div>
-<svg id="operations" viewBox="0 0 620 390" preserveAspectRatio="none" aria-hidden="true" hidden>
-<g id="rail"><path d="M304 352h192" stroke="#597680" stroke-width="7"/>
-<path d="M0 0h24" stroke="#9de8d8" stroke-width="7" id="cargo" visibility="hidden"/></g>
+</section>
+<section id="floor" hidden aria-labelledby="floor-title">
+<h2 id="floor-title">Workshop floor</h2>
+<svg id="operations" viewBox="0 0 720 420" aria-hidden="true">
+<defs><pattern id="floor-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#2a4651" stroke-opacity=".5"/></pattern></defs>
+<rect x="1" y="1" width="718" height="418" rx="16" class="frame"/>
+<rect x="2" y="2" width="716" height="416" rx="16" fill="url(#floor-grid)"/>
+<path class="track" d="M82 0V210H650 M82 76H650 M82 344H650 M206 76V344 M394 76V344 M582 76V344"/>
+<circle cx="82" cy="28" r="8" fill="#11232d" stroke="#8ec2bd"/>
+<g id="stations"></g>
 <g id="crew"></g>
 </svg>
 </section>
@@ -57,25 +67,43 @@ const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const NS='http://www.w3.org/2000/svg';
 const residents=new Map();
-const slots=[332,388,444].map(x=>{
-  const node=document.createElementNS(NS,'path');
-  node.setAttribute('d','M'+x+' 352h24');
-  node.setAttribute('stroke','#9de8d8');
-  node.setAttribute('stroke-width','7');
-  $('rail').insertBefore(node,$('cargo'));
-  return {x,node,color:'#9de8d8'};
-});
-
-let paused=false, last, dock, quiet=2, job, previousSlot, previousWorker;
+const patterns=[
+  'M-34 -18H24L34 -8V18H-24L-34 8Z M-24 0H24',
+  'M-34 -14H34V14H-34Z M-19 -14V14 M19 -14V14',
+  'M-32 15V-15H32V15Z M-24 8L-8 -7L5 2L24 -9'
+];
+const colors=['#7bb8b0','#8eafd5','#c3a1ce'];
+const random=(a,b)=>a+Math.random()*(b-a);
+const bayCoordinates=[[206,76],[394,76],[582,76],[206,210],[394,210],[582,210],[206,344],[394,344],[582,344]];
+function svg(tag,attrs,parent){
+  const node=document.createElementNS(NS,tag);
+  for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+  parent.append(node);
+  return node;
+}
 function point(node,x,y){node.setAttribute('transform','translate('+x+' '+y+')')}
+const bays=bayCoordinates.map(([x,y],id)=>{
+  const group=svg('g',{},$('stations'));
+  point(group,x,y);
+  svg('rect',{x:-74,y:-49,width:148,height:98,rx:12,fill:'#142b37',stroke:'#355562'},group);
+  const part=svg('path',{fill:'#223e4a','stroke-width':2},group);
+  const lamp=svg('circle',{cx:55,cy:-31,r:4,fill:'#7bb8b0'},group);
+  svg('path',{d:'M-55 31h20 m4 0h8',stroke:'#557a85','stroke-width':2},group);
+  const variant=id%patterns.length;
+  part.setAttribute('d',patterns[variant]);
+  part.setAttribute('stroke',colors[variant]);
+  return {x,y,part,lamp,variant,due:random(2,18),needsWork:false};
+});
+const jobs=[];
+let paused=false, last, dock, clock=0, nextDispatch=0, raf, previousWorker;
 function center(node){
   const box=node.getBoundingClientRect();
   return [box.left+box.width/2,box.top+box.height/2];
 }
 function locateDock(){
-  const scene=$('operations').getBoundingClientRect();
+  const box=$('operations').getBoundingClientRect();
   const [x,y]=center($('dock'));
-  dock=[(x-scene.left)*620/scene.width,(y-scene.top)*390/scene.height];
+  dock=[(x-box.left)*720/box.width,(y-box.top)*420/box.height];
 }
 function register(cursor){
   if(residents.has(cursor.id)) return;
@@ -88,58 +116,78 @@ function register(cursor){
   residents.set(cursor.id,{cursor,berth});
 }
 
-function dispatch(){
-  const workers=[...residents.values()].filter(worker=>worker!==previousWorker);
-  const pool=workers.length?workers:[...residents.values()];
+function dispatch(bay){
+  const workers=[...residents.values()].filter(worker=>worker.berth.dataset.home==='true');
+  const available=workers.filter(worker=>worker!==previousWorker);
+  const pool=available.length?available:workers;
   const worker=pool[Math.floor(Math.random()*pool.length)];
   if(!worker) return;
-  const choices=slots.filter(slot=>slot!==previousSlot);
-  const slot=choices[Math.floor(Math.random()*choices.length)];
-  const node=document.createElementNS(NS,'path');
-  node.setAttribute('d','M0 0L5 17L9 10L17 7Z');
-  node.setAttribute('fill',worker.cursor.color);
-  $('crew').append(node);
+  const node=svg('g',{},$('crew'));
+  svg('path',{d:'M0 0L5 17L9 10L17 7Z',fill:worker.cursor.color,stroke:'#10232c'},node);
+  const variant=(bay.variant+Math.floor(random(1,patterns.length)))%patterns.length;
+  const cargo=svg('path',{d:patterns[variant],fill:'#182e39',stroke:colors[variant],transform:'translate(21 14) scale(.27)','stroke-width':4},node);
   worker.berth.dataset.home='false';
-  const color=slot.color==='#9de8d8'?'#a7c7ff':'#9de8d8';
-  const replace=Math.random()<.7;
-  $('cargo').setAttribute('stroke',color);
-  job={worker,slot,node,time:0,color,replace,travel:1.2+Math.random()*1.1};
+  bay.lamp.setAttribute('fill','#ffce9c');
+  jobs.push({worker,bay,node,cargo,variant,time:0,travel:random(2,3.4),installed:false});
   previousWorker=worker;
-  previousSlot=slot;
 }
 function service(dt){
-  if(!job){
-    quiet-=dt;
-    if(quiet<=0&&residents.size) dispatch();
-    return;
+  clock+=dt;
+  for(const bay of bays){
+    if(clock>=bay.due&&!bay.needsWork){
+      bay.needsWork=true;
+      bay.lamp.setAttribute('fill','#d88e57');
+    }
   }
-  const {worker,slot,node,color,replace,travel}=job;
-  const time=job.time+=dt;
-  const work=replace?1.25:.65;
-  const target=[slot.x,343];
-  const fraction=Math.min(1,time/travel,1-(time-travel-work)/travel);
-  const t=Math.max(0,fraction);
-  const eased=t*t*(3-2*t);
-  const x=dock[0]+(target[0]-dock[0])*eased;
-  const y=dock[1]+(target[1]-dock[1])*eased-28*Math.sin(Math.PI*eased);
-  point(node,x,y);
-  const carrying=replace&&time<travel+work*.8;
-  $('cargo').setAttribute('visibility',carrying?'visible':'hidden');
-  if(carrying) point($('cargo'),x,y+9);
-  if(replace&&time>=travel+work*.8) slot.color=color;
-  const working=time>=travel&&time<travel+work*.8;
-  slot.node.setAttribute('stroke',working?(replace?'#ffc180':'#e3f9f5'):slot.color);
-  if(time>=2*travel+work){
-    node.remove();
-    worker.berth.dataset.home='true';
-    job=null;
-    quiet=1.5+Math.random()*4;
+  if(jobs.length<2&&clock>=nextDispatch){
+    const bay=bays.filter(b=>b.needsWork&&!jobs.some(job=>job.bay===b)).sort((a,b)=>a.due-b.due)[0];
+    if(bay){dispatch(bay);nextDispatch=clock+random(1.1,2.8);}
+  }
+  for(const job of jobs){
+    const {bay,node,cargo,variant,travel}=job;
+    const time=job.time+=dt;
+    const route=Math.max(0,Math.min(1,time/travel,(2*travel+1.4-time)/travel));
+    const t=route*route*(3-2*route);
+    const ramp=[82,28];
+    if(t<.36){
+      const k=t/.36;
+      point(node,dock[0]+(ramp[0]-dock[0])*k,dock[1]+(ramp[1]-dock[1])*k);
+    }else{
+      const k=(t-.36)/.64;
+      point(node,ramp[0]+(bay.x-12-ramp[0])*k,ramp[1]+(bay.y-ramp[1])*k-28*Math.sin(Math.PI*k));
+    }
+    if(time>=travel&&!job.installed) bay.part.setAttribute('opacity','.42');
+    if(time>=travel+1.4&&!job.installed){
+      cargo.setAttribute('d',patterns[bay.variant]);
+      cargo.setAttribute('stroke','#a37a64');
+      bay.part.setAttribute('d',patterns[variant]);
+      bay.part.setAttribute('stroke',colors[variant]);
+      bay.part.setAttribute('opacity','1');
+      bay.lamp.setAttribute('fill',colors[variant]);
+      bay.variant=variant;
+      job.installed=true;
+    }
+  }
+  for(let i=jobs.length-1;i>=0;i--){
+    const job=jobs[i];
+    if(job.time<2*job.travel+1.4) continue;
+    job.node.remove();
+    job.worker.berth.dataset.home='true';
+    job.bay.due=clock+random(21,39);
+    job.bay.needsWork=false;
+    jobs.splice(i,1);
   }
 }
 function frame(now){
-  if(last!==undefined&&!paused) service(Math.min(.05,(now-last)/1000));
+  if(last!==undefined) service(Math.min(.05,(now-last)/1000));
   last=now;
-  requestAnimationFrame(frame);
+  raf=requestAnimationFrame(frame);
+}
+let inView=false;
+function syncActivity(){
+  cancelAnimationFrame(raf);
+  last=undefined;
+  if(!paused&&inView&&!document.hidden&&residents.size) raf=requestAnimationFrame(frame);
 }
 if(!reduced){
   const presentation=$('presentation');
@@ -151,17 +199,24 @@ if(!reduced){
     document.documentElement.classList.remove('building');
     presentation.inert=false;
     loader.hidden=true;
-    $('operations').removeAttribute('hidden');
+    $('floor').hidden=false;
     for(const {berth} of residents.values()) berth.dataset.home='true';
     $('controls').hidden=false;
     locateDock();
-    new ResizeObserver(locateDock).observe($('scene'));
-    requestAnimationFrame(frame);
+    const layout=new ResizeObserver(locateDock);
+    layout.observe($('scene'));
+    layout.observe($('floor'));
+    new IntersectionObserver(([entry])=>{
+      inView=entry.isIntersecting;
+      syncActivity();
+    }).observe($('floor'));
+    document.addEventListener('visibilitychange',syncActivity);
   }
   window.addEventListener('lotus:swarm-exit',finishOpening,{once:true});
   $('pause').onclick=()=>{
     paused=!paused;
     $('pause').textContent=paused?'Resume workshop':'Pause workshop';
+    syncActivity();
   };
 
   const script=document.createElement('script');
@@ -242,5 +297,7 @@ if(!reduced){
     },{once:true});
   },{once:true});
   document.head.append(script);
+}else{
+  $('floor').hidden=false;
 }
 </script></html>
