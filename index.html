@@ -3,12 +3,12 @@
 <title>Nived NB</title>
 <script>if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('building');</script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101b24;color:#f3f2e8;font:16px system-ui}
+*{box-sizing:border-box}body{margin:0;background:#0b171f;color:#ebf0ea;font:16px system-ui}
 main{max-width:1000px;margin:auto;padding:clamp(20px,5vw,65px)}h1{font-size:clamp(40px,8vw,88px);letter-spacing:-.06em;line-height:1;margin:0}
 p{color:#b7c7ca}a{color:inherit}svg{width:100%;height:auto;display:block}
 button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
 .building #presentation{visibility:hidden}
-#scene{position:relative;background:#132632;border:1px solid #365361;border-radius:16px;padding:clamp(12px,3vw,30px)}
+#scene{position:relative;background:#101f29;border:1px solid #365361;border-radius:16px 16px 5px 5px;padding:clamp(12px,3vw,30px)}
 .workshop{display:grid;grid-template-columns:minmax(70px,1fr) minmax(0,3fr);gap:clamp(10px,3vw,30px)}
 #workhouse{display:flex;flex-direction:column;justify-content:space-between;align-items:center;background:#203c46;border:1px solid #7ca6a8;border-radius:10px;padding:12px 4px;color:#dcf2ef;font-size:clamp(9px,1.6vw,16px)}
 #dock{display:flex;align-items:center;justify-content:center;gap:3px;width:72%;height:20px;background:#10232c;border:1px solid #789e9e}
@@ -19,10 +19,11 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 #landing a:hover,#landing a:focus-visible{outline:2px solid #f3f2e8}
 #landing strong{display:block;font-size:clamp(17px,3vw,30px)}
 #landing span{display:block;color:#d5e0e4;font-size:clamp(11px,1.8vw,16px)}
-#floor{margin-top:14px;background:#111f2a;border:1px solid #365361;border-radius:16px;padding:clamp(9px,2vw,22px)}
+#floor{margin-top:5px;background:#101f29;border:1px solid #365361;border-radius:5px 5px 16px 16px;padding:clamp(9px,2vw,22px)}
 #floor-plan{position:relative;aspect-ratio:12/7;border:1px solid #365866;border-radius:12px;background-color:#132935;background-image:linear-gradient(90deg,#29485455 1px,transparent 1px),linear-gradient(#29485455 1px,transparent 1px);background-size:5% 8%}
 #floor-ramp{position:absolute;left:11.39%;top:6.67%;translate:-50% -50%;width:2.3%;aspect-ratio:1;border:1px solid #8ec2bd;border-radius:50%;background:#11232d}
 .bay{position:absolute;width:20.56%;height:23.33%;transform:translate(-50%,-50%);border:1px solid #355562;border-radius:clamp(4px,1vw,12px);background:#142b37}
+.bay[data-active=false]{background:#122530;border-style:dashed}.bay[data-active=false] svg{opacity:.34}
 .bay svg{position:absolute;left:23%;top:22%;width:54%;height:56%}
 .bay-lamp{position:absolute;right:9%;top:13%;width:6%;aspect-ratio:1;border-radius:50%;background:#7bb8b0}
 .depot{width:16%;height:21%;display:grid;place-content:center;text-align:center;border-color:#527f86;background:#183641;color:#b5dad9;font-size:clamp(7px,1.25vw,12px)}
@@ -38,7 +39,7 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 [data-layout=center] #landing a{padding:clamp(6px,2vw,18px)}
 [data-layout=center] #landing strong{font-size:clamp(13px,2.3vw,26px)}
 #floor h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px;color:#b7d7d6}
-#loading{position:fixed;inset:0;background:#101b24;text-align:center;z-index:1}
+#loading{position:fixed;inset:0;background:#0b171f;text-align:center;z-index:1}
 #loading[hidden]{display:none}.building #loading[hidden]{display:block}
 .engine-intro{position:absolute;left:var(--engine-x,50%);top:var(--engine-y,50%);width:112px;transform:translate(-50%,-50%)}
 .engine-intro span{position:absolute;top:90%;left:0;width:100%;font-size:12px;color:#b5dad9}
@@ -68,7 +69,7 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 <h2 id="floor-title">Workshop floor</h2>
 <div id="floor-plan">
 <div id="floor-ramp" aria-hidden="true"></div>
-<svg id="operations" viewBox="0 0 720 420" aria-hidden="true"><g id="crew"></g></svg>
+<svg id="operations" viewBox="0 0 720 420" aria-hidden="true"><g id="circuit"></g><g id="crew"></g></svg>
 </div>
 </section>
 <div class="controls" id="controls" hidden><button id="pause">Pause workshop</button></div>
@@ -100,6 +101,7 @@ function point(node,x,y){node.setAttribute('transform','translate('+x+' '+y+')')
 const bays=bayCoordinates.map(([x,y],id)=>{
   const group=document.createElement('div');
   group.className='bay';
+  group.dataset.active='false';
   group.style.left=x/7.2+'%';
   group.style.top=y/4.2+'%';
   group.setAttribute('aria-hidden','true');
@@ -112,7 +114,7 @@ const bays=bayCoordinates.map(([x,y],id)=>{
   const variant=id%patterns.length;
   part.setAttribute('d',patterns[variant]);
   part.setAttribute('stroke',colors[variant]);
-  return {x,y,part,lamp,variant,due:random(2,18),needsWork:false};
+  return {x,y,group,part,lamp,variant,due:random(1,5),needsWork:false,live:false};
 });
 const depots=[{x:82,y:112,name:'North depot'},{x:82,y:308,name:'South depot'}].map((depot,id)=>{
   const node=document.createElement('div');
@@ -126,9 +128,31 @@ const depots=[{x:82,y:112,name:'North depot'},{x:82,y:308,name:'South depot'}].m
   const bins=Array.from({length:3},()=>store.appendChild(document.createElement('i')));
   node.append(title,store);
   $('floor-plan').insertBefore(node,$('operations'));
-  return {...depot,id,bins,stock:0,workers:Array.from({length:3},()=>({busy:false})), traces:[], readyAt:null};
+  return {...depot,id,bins,stock:0,workers:Array.from({length:3},()=>({busy:false})), readyAt:null};
 });
+// Three branches share two substations. Each installed module unlocks its downstream neighbour.
+for(const [i,bay] of bays.entries()){
+  bay.depot=depots[Number(bay.y>210)];
+  bay.upstream=i%3?bays[i-1]:null;
+}
 const jobs=[], deliveries=[];
+function layConnection(bay){
+  const source=bay.upstream??bay.depot;
+  const color=colors[bay.variant];
+  const offset=[-15,0,15][bay.variant];
+  const end=bay.x-74, lane=bay.y+offset;
+  const path=bay.upstream
+    ? 'M'+(source.x+74)+' '+source.y+'h12V'+lane+'H'+end
+    : 'M'+source.x+' '+source.y+'V'+lane+'H'+end;
+  if(!bay.link) bay.link=svg('path',{fill:'none','stroke-width':2.2,opacity:.72},$('circuit'));
+  bay.link.setAttribute('d',path);
+  bay.link.setAttribute('stroke',color);
+}
+function pulseConnection(bay){
+  if(!bay.link) return;
+  bay.link.getAnimations().forEach(animation=>animation.cancel());
+  bay.link.animate([{opacity:1,strokeWidth:4},{opacity:.72,strokeWidth:2.2}],{duration:900});
+}
 function stock(depot,amount){
   depot.stock+=amount;
   depot.bins.forEach((bin,i)=>bin.dataset.stock=i<depot.stock);
@@ -242,7 +266,8 @@ function detour(from,to,boxes){
 function service(dt){
   clock+=dt;
   for(const bay of bays){
-    if(clock>=bay.due&&!bay.needsWork){
+    const connected=bay.upstream?bay.upstream.live:bay.depot.readyAt!==null;
+    if(connected&&clock>=bay.due&&!bay.needsWork){
       bay.needsWork=true;
       bay.lamp.style.background='#d88e57';
     }
@@ -256,15 +281,7 @@ function service(dt){
     routePoint(d.node,dock,[d.depot.x,d.depot.y],Math.max(0,Math.min(1,d.time/2.5,(5.5-d.time)/2.5)),[[dock[0],18],[82,18]]);
     if(d.time>=3&&!d.delivered){
       stock(d.depot,3);
-      if(d.depot.readyAt===null){
-        d.depot.readyAt=clock;
-        const field=svg('g',{},$('crew'));
-        d.depot.traces=Array.from({length:8},(_,i)=>({
-          node:svg('circle',{r:i%3?2.2:3,fill:d.depot.id?'#bb9fca':'#79cbbf',opacity:0},field),
-          bay:bays[d.depot.id*6+i%3],
-          period:random(8,14)
-        }));
-      }
+      if(d.depot.readyAt===null) d.depot.readyAt=clock;
       d.node.lastElementChild.remove();
       d.delivered=true;
     }
@@ -274,21 +291,10 @@ function service(dt){
       deliveries.splice(i,1);
     }
   }
-  // Small traces represent local traffic at a distance, with no task history.
-  for(const depot of depots){
-    depot.traces.forEach(({node,bay,period},i)=>{
-      const age=clock-depot.readyAt-i*.54;
-      if(age<0) return;
-      const phase=age%period;
-      const outbound=Math.max(0,Math.min(1,phase/3,(7-phase)/3));
-      node.setAttribute('opacity',phase<7?Math.min(.7,outbound*3):0);
-      routePoint(node,[depot.x,depot.y],[bay.x-52+i*3,bay.y+33],outbound,[[82,bay.y+62],[bay.x-52+i*3,bay.y+62]]);
-    });
-  }
   if(jobs.length<4&&clock>=nextDispatch){
     const pending=bays.filter(b=>b.needsWork&&!jobs.some(job=>job.bay===b)).sort((a,b)=>a.due-b.due);
     for(const bay of pending){
-      const depot=depots[Number(bay.y>210)];
+      const depot=bay.depot;
       const worker=depot.workers.find(w=>!w.busy);
       if(!worker||!depot.stock) continue;
       dispatch(bay,depot,worker);
@@ -303,13 +309,23 @@ function service(dt){
     routePoint(node,[job.depot.x,job.depot.y],[bay.x-12,bay.y],route,bayAisle(job.depot,bay));
     if(time>=travel&&!job.installed) bay.part.setAttribute('opacity','.42');
     if(time>=travel+1.4&&!job.installed){
-      cargo.setAttribute('d',patterns[bay.variant]);
-      cargo.setAttribute('stroke','#a37a64');
+      if(bay.live){
+        cargo.setAttribute('d',patterns[bay.variant]);
+        cargo.setAttribute('stroke','#a37a64');
+      }else{
+        cargo.remove();
+        bay.live=true;
+        bay.group.dataset.active='true';
+      }
+      bay.variant=variant;
+      layConnection(bay);
+      pulseConnection(bay);
+      const downstream=bays.find(next=>next.upstream===bay);
+      if(downstream&&!downstream.live) downstream.due=clock+random(.5,2.2);
       bay.part.setAttribute('d',patterns[variant]);
       bay.part.setAttribute('stroke',colors[variant]);
       bay.part.setAttribute('opacity','1');
       bay.lamp.style.background=colors[variant];
-      bay.variant=variant;
       job.installed=true;
     }
   }
