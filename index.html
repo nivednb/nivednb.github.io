@@ -20,10 +20,21 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 #landing strong{display:block;font-size:clamp(17px,3vw,30px)}
 #landing span{display:block;color:#d5e0e4;font-size:clamp(11px,1.8vw,16px)}
 #floor{margin-top:14px;background:#111f2a;border:1px solid #365361;border-radius:16px;padding:clamp(9px,2vw,22px)}
-#floor[hidden]{display:none}#operations{overflow:visible;pointer-events:none}
+#floor-plan{position:relative;aspect-ratio:12/7;border:1px solid #365866;border-radius:12px;background-color:#132935;background-image:linear-gradient(90deg,#29485455 1px,transparent 1px),linear-gradient(#29485455 1px,transparent 1px);background-size:5% 8%}
+#floor-ramp{position:absolute;left:11.39%;top:6.67%;translate:-50% -50%;width:2.3%;aspect-ratio:1;border:1px solid #8ec2bd;border-radius:50%;background:#11232d}
+.bay{position:absolute;width:20.56%;height:23.33%;transform:translate(-50%,-50%);border:1px solid #355562;border-radius:clamp(4px,1vw,12px);background:#142b37}
+.bay svg{position:absolute;left:23%;top:22%;width:54%;height:56%}
+.bay-lamp{position:absolute;right:9%;top:13%;width:6%;aspect-ratio:1;border-radius:50%;background:#7bb8b0}
+#operations{position:absolute;inset:0;height:100%;overflow:visible;pointer-events:none}
+[data-layout=right] header{text-align:right}
+[data-layout=right] .workshop{grid-template-columns:minmax(0,3fr) minmax(70px,1fr)}
+[data-layout=right] #workhouse{grid-column:2;grid-row:1}
+[data-layout=right] #landing{grid-column:1;grid-row:1;border-left:0;padding-left:0;border-right:1px dashed #517480;padding-right:clamp(8px,2vw,20px)}
+[data-layout=center] header{text-align:center}
+[data-layout=center] #landing{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-layout=center] #landing a{padding:clamp(6px,2vw,18px)}
+[data-layout=center] #landing strong{font-size:clamp(13px,2.3vw,26px)}
 #floor h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px;color:#b7d7d6}
-#operations .frame{fill:#132935;stroke:#365866}
-#operations .track{fill:none;stroke:#446976;stroke-width:2;stroke-dasharray:3 6}
 #loading{position:fixed;inset:0;display:grid;place-content:center;background:#101b24;text-align:center;z-index:1}
 #loading[hidden]{display:none}.building #loading[hidden]{display:grid}
 #queue{width:180px;margin:auto}.queued{transform-origin:90px 90px;animation:orbit 2s linear infinite}
@@ -48,17 +59,12 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
   </nav>
 </div>
 </section>
-<section id="floor" hidden aria-labelledby="floor-title">
+<section id="floor" aria-labelledby="floor-title">
 <h2 id="floor-title">Workshop floor</h2>
-<svg id="operations" viewBox="0 0 720 420" aria-hidden="true">
-<defs><pattern id="floor-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#2a4651" stroke-opacity=".5"/></pattern></defs>
-<rect x="1" y="1" width="718" height="418" rx="16" class="frame"/>
-<rect x="2" y="2" width="716" height="416" rx="16" fill="url(#floor-grid)"/>
-<path class="track" d="M82 0V210H650 M82 76H650 M82 344H650 M206 76V344 M394 76V344 M582 76V344"/>
-<circle cx="82" cy="28" r="8" fill="#11232d" stroke="#8ec2bd"/>
-<g id="stations"></g>
-<g id="crew"></g>
-</svg>
+<div id="floor-plan">
+<div id="floor-ramp" aria-hidden="true"></div>
+<svg id="operations" viewBox="0 0 720 420" aria-hidden="true"><g id="crew"></g></svg>
+</div>
 </section>
 <div class="controls" id="controls" hidden><button id="pause">Pause workshop</button></div>
 </main>
@@ -67,6 +73,10 @@ const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const NS='http://www.w3.org/2000/svg';
 const residents=new Map();
+const layouts=['left','right','center'];
+const presentation=$('presentation');
+presentation.dataset.layout=layouts[Math.floor(Math.random()*layouts.length)];
+if(Math.random()>.5) $('landing').prepend($('pod'));
 const patterns=[
   'M-34 -18H24L34 -8V18H-24L-34 8Z M-24 0H24',
   'M-34 -14H34V14H-34Z M-19 -14V14 M19 -14V14',
@@ -83,12 +93,17 @@ function svg(tag,attrs,parent){
 }
 function point(node,x,y){node.setAttribute('transform','translate('+x+' '+y+')')}
 const bays=bayCoordinates.map(([x,y],id)=>{
-  const group=svg('g',{},$('stations'));
-  point(group,x,y);
-  svg('rect',{x:-74,y:-49,width:148,height:98,rx:12,fill:'#142b37',stroke:'#355562'},group);
-  const part=svg('path',{fill:'#223e4a','stroke-width':2},group);
-  const lamp=svg('circle',{cx:55,cy:-31,r:4,fill:'#7bb8b0'},group);
-  svg('path',{d:'M-55 31h20 m4 0h8',stroke:'#557a85','stroke-width':2},group);
+  const group=document.createElement('div');
+  group.className='bay';
+  group.style.left=x/7.2+'%';
+  group.style.top=y/4.2+'%';
+  group.setAttribute('aria-hidden','true');
+  $('floor-plan').insertBefore(group,$('operations'));
+  const board=svg('svg',{viewBox:'-39 -23 78 46'},group);
+  const part=svg('path',{fill:'#223e4a','stroke-width':2},board);
+  const lamp=document.createElement('span');
+  lamp.className='bay-lamp';
+  group.append(lamp);
   const variant=id%patterns.length;
   part.setAttribute('d',patterns[variant]);
   part.setAttribute('stroke',colors[variant]);
@@ -127,7 +142,7 @@ function dispatch(bay){
   const variant=(bay.variant+Math.floor(random(1,patterns.length)))%patterns.length;
   const cargo=svg('path',{d:patterns[variant],fill:'#182e39',stroke:colors[variant],transform:'translate(21 14) scale(.27)','stroke-width':4},node);
   worker.berth.dataset.home='false';
-  bay.lamp.setAttribute('fill','#ffce9c');
+  bay.lamp.style.background='#ffce9c';
   jobs.push({worker,bay,node,cargo,variant,time:0,travel:random(2,3.4),installed:false});
   previousWorker=worker;
 }
@@ -136,7 +151,7 @@ function service(dt){
   for(const bay of bays){
     if(clock>=bay.due&&!bay.needsWork){
       bay.needsWork=true;
-      bay.lamp.setAttribute('fill','#d88e57');
+      bay.lamp.style.background='#d88e57';
     }
   }
   if(jobs.length<2&&clock>=nextDispatch){
@@ -163,7 +178,7 @@ function service(dt){
       bay.part.setAttribute('d',patterns[variant]);
       bay.part.setAttribute('stroke',colors[variant]);
       bay.part.setAttribute('opacity','1');
-      bay.lamp.setAttribute('fill',colors[variant]);
+      bay.lamp.style.background=colors[variant];
       bay.variant=variant;
       job.installed=true;
     }
@@ -190,7 +205,6 @@ function syncActivity(){
   if(!paused&&inView&&!document.hidden&&residents.size) raf=requestAnimationFrame(frame);
 }
 if(!reduced){
-  const presentation=$('presentation');
   const loader=$('loading');
   presentation.inert=true;
   loader.hidden=false;
@@ -199,7 +213,6 @@ if(!reduced){
     document.documentElement.classList.remove('building');
     presentation.inert=false;
     loader.hidden=true;
-    $('floor').hidden=false;
     for(const {berth} of residents.values()) berth.dataset.home='true';
     $('controls').hidden=false;
     locateDock();
@@ -297,7 +310,5 @@ if(!reduced){
     },{once:true});
   },{once:true});
   document.head.append(script);
-}else{
-  $('floor').hidden=false;
 }
 </script></html>
