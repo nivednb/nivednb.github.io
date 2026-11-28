@@ -20,7 +20,7 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 #landing strong{display:block;font-size:clamp(17px,3vw,30px)}
 #landing span{display:block;color:#d5e0e4;font-size:clamp(11px,1.8vw,16px)}
 #floor{margin-top:5px;background:#101f29;border:1px solid #365361;border-radius:5px 5px 16px 16px;padding:clamp(9px,2vw,22px)}
-#floor-plan{position:relative;aspect-ratio:12/7;border:1px solid #365866;border-radius:12px;background-color:#132935;background-image:linear-gradient(90deg,#29485455 1px,transparent 1px),linear-gradient(#29485455 1px,transparent 1px);background-size:5% 8%}
+#floor-plan{position:relative;width:100%;aspect-ratio:12/7;min-height:64svh;border:1px solid #365866;border-radius:12px;background-color:#132935;background-image:linear-gradient(90deg,#29485455 1px,transparent 1px),linear-gradient(#29485455 1px,transparent 1px);background-size:5% 8%}
 #floor-ramp{position:absolute;left:11.39%;top:6.67%;translate:-50% -50%;width:2.3%;aspect-ratio:1;border:1px solid #8ec2bd;border-radius:50%;background:#11232d}
 .bay{position:absolute;width:20.56%;height:23.33%;transform:translate(-50%,-50%);border:1px solid #355562;border-radius:clamp(4px,1vw,12px);background:#142b37}
 .bay[data-active=false]{background:#122530;border-style:dashed}.bay[data-active=false] svg{opacity:.34}
@@ -34,6 +34,7 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 #loading{position:fixed;inset:0;background:#0b171f;text-align:center;z-index:1}
 #loading[hidden]{display:none}.building #loading[hidden]{display:block}
 .engine-intro{position:absolute;left:var(--engine-x,50%);top:var(--engine-y,50%);width:112px;transform:translate(-50%,-50%)}
+.engine-intro .scroll-cue{top:calc(90% + 20px);white-space:nowrap;font-size:11px;color:#adc5b9}
 .engine-intro span{position:absolute;top:90%;left:0;width:100%;font-size:12px;color:#b5dad9}
 #queue{width:100%}.queued{transform-origin:90px 90px;animation:orbit 2s linear infinite}
 .queued:nth-of-type(3){animation-delay:-.67s}.queued:nth-of-type(4){animation-delay:-1.34s}
@@ -84,7 +85,7 @@ h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(44px,8vw,96px);whit
 <circle cx="90" cy="90" r="58" fill="none" stroke="#395765" stroke-dasharray="3 5"/>
 <path d="M70 75H110V105H70Z M78 82H102V98H78Z" fill="#6eacaa" fill-rule="evenodd"/>
 <circle class="queued" cx="90" cy="34" r="5" fill="#ffe0a5"/><circle class="queued" cx="90" cy="34" r="5" fill="#8ce3ce"/><circle class="queued" cx="90" cy="34" r="5" fill="#c3a4f5"/>
-</svg><span>N.Engine</span></div></div>
+</svg><span>N.Engine</span><span class="scroll-cue">Scroll to begin ↓</span></div></div>
 <main id="presentation">
 <header><h1>Nived NB</h1><p>A working model of how I think, build, and listen.</p></header>
 <section id="scene" aria-label="Nemix workshop, Living Mind and MyPod">
@@ -100,7 +101,7 @@ h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(44px,8vw,96px);whit
 <h2 id="floor-title">Workshop floor</h2>
 <div id="floor-plan">
 <div id="floor-ramp" aria-hidden="true"></div>
-<svg id="operations" viewBox="0 0 720 420" aria-hidden="true"><g id="circuit"></g><g id="crew"></g></svg>
+<svg id="operations" viewBox="0 0 720 420" preserveAspectRatio="none" aria-hidden="true"><g id="circuit"></g><g id="crew"></g></svg>
 </div>
 </section>
 <div id="floor-controls" hidden><button id="break-branch">Damage a branch</button> <small id="repair-status" role="status">Select a bay to damage it.</small></div>
@@ -511,7 +512,36 @@ if(!reduced){
   placeIntro(loader);
   window.addEventListener('resize',()=>placeIntro(loader));
 
+  let requested=false, touchY, openingEngine;
+  const interaction=new AbortController();
+  const listen={signal:interaction.signal};
+  function begin(){
+    requested=true;
+    openingEngine?.start();
+  }
+  window.addEventListener('wheel',event=>{
+    if(!event.ctrlKey&&event.deltaY>0){
+      event.preventDefault();
+      begin();
+    }
+  },{...listen,passive:false});
+  window.addEventListener('touchstart',event=>{touchY=event.touches[0]?.clientY;},{...listen,passive:true});
+  window.addEventListener('touchmove',event=>{
+    if(touchY-event.touches[0]?.clientY>18) begin();
+  },{...listen,passive:true});
+  window.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey) return;
+    if(['ArrowDown','PageDown','End'].includes(event.key)||(event.key===' '&&event.target===document.body)){
+      event.preventDefault();
+      begin();
+    }
+  },listen);
+  window.addEventListener('scroll',()=>{
+    if(openingEngine?.ready&&scrollY>0) begin();
+  },{...listen,passive:true});
+
   function finishOpening(){
+    interaction.abort();
     document.documentElement.classList.remove('building');
     presentation.inert=false;
     loader.hidden=true;
@@ -545,6 +575,12 @@ if(!reduced){
     const app=window.__swarmRebuild?.app;
     if(!app?.view){finishOpening();return;}
     const {view,engine}=app;
+    app.tour=false;
+    view.host.dataset.awaiting='true';
+    view.root.querySelector('[data-a="tour"]').hidden=true;
+    openingEngine=engine;
+    const startBuild=engine.start.bind(engine);
+    engine.start=()=>{if(requested) startBuild();};
     app.speedIx=0;
     engine.speed=1;
     view.root.querySelector('[data-a="speed"]').textContent='1×';
@@ -563,7 +599,7 @@ if(!reduced){
     view.intro.style.width='112px';
     setCorePosition();
     view.intro.classList.add('on');
-    view.intro.insertAdjacentHTML('beforeend','<span class="engine-label">N.Engine</span>');
+    view.intro.insertAdjacentHTML('beforeend','<span class="engine-label">N.Engine</span><span class="engine-label engine-cue">Scroll to begin ↓</span>');
     view.root.querySelectorAll('[data-a="close"]').forEach(button=>{
       button.title='Skip construction';
       button.setAttribute('aria-label','Skip construction');
@@ -571,6 +607,8 @@ if(!reduced){
     const responsive=document.createElement('style');
     responsive.textContent=`.intro.on:not(.gone){transition:none}
       .engine-label{position:absolute;top:90%;left:0;width:100%;text-align:center;color:#b5dad9;font:12px system-ui}
+      .engine-cue{top:calc(90% + 20px);white-space:nowrap;font-size:11px}
+      :host([data-awaiting=true]) .hud{visibility:hidden}
       .intro .queued{transform-origin:90px 90px;animation:engineOrbit 2s linear infinite}
       .intro .queued:nth-of-type(3){animation-delay:-.67s}.intro .queued:nth-of-type(4){animation-delay:-1.34s}
       @keyframes engineOrbit{from{transform:rotate(0)}to{transform:rotate(360deg)}}
@@ -618,6 +656,8 @@ if(!reduced){
     };
     const start=engine.onStart;
     engine.onStart=()=>{
+      interaction.abort();
+      delete view.host.dataset.awaiting;
       start();
       beacon.hidden=false;
       engine.cursors.length=8;
