@@ -11,7 +11,8 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 #scene{position:relative;background:#132632;border:1px solid #365361;border-radius:16px;padding:clamp(12px,3vw,30px)}
 .workshop{display:grid;grid-template-columns:minmax(70px,1fr) minmax(0,3fr);gap:clamp(10px,3vw,30px)}
 #workhouse{display:flex;flex-direction:column;justify-content:space-between;align-items:center;background:#203c46;border:1px solid #7ca6a8;border-radius:10px;padding:12px 4px;color:#dcf2ef;font-size:clamp(9px,1.6vw,16px)}
-#dock{width:38%;height:20px;background:#10232c;border:1px solid #789e9e}
+#dock{display:flex;align-items:center;justify-content:center;gap:3px;width:72%;height:20px;background:#10232c;border:1px solid #789e9e}
+.berth{width:5px;height:5px;border-radius:1px;background:var(--worker);opacity:.25}.berth[data-home=true]{opacity:1}
 #landing{display:grid;gap:clamp(10px,2vw,20px);border-left:1px dashed #517480;padding-left:clamp(8px,2vw,20px)}
 #landing a{display:block;text-decoration:none;padding:clamp(8px,3vw,27px);border:1px solid #82b4ad;border-radius:9px;background:#294954}
 #landing #pod{background:#3c4358;border-color:#aeaad3}
@@ -37,15 +38,16 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 <header><h1>Nived NB</h1><p>Engineering, interactive systems, and music.</p></header>
 <section id="scene" aria-label="Nemix workshop, Living Mind and MyPod">
 <div class="workshop">
-  <div id="workhouse"><strong>WORKSHOP</strong><div id="dock"></div></div>
+  <div id="workhouse"><strong>WORKSHOP</strong><div id="dock" aria-label="Builder storage"></div></div>
   <nav id="landing" aria-label="Projects">
     <a id="mind" href="/living-mind-tour-preview/"><strong>Living Mind ↗</strong><span>Digital engineering portfolio</span></a>
     <a id="pod" href="/MyPod/"><strong>MyPod ↗</strong><span>Offline music player</span></a>
   </nav>
 </div>
 <svg id="operations" viewBox="0 0 620 390" preserveAspectRatio="none" aria-hidden="true" hidden>
-<g id="rail" visibility="hidden"><path d="M304 352h192" stroke="#597680" stroke-width="7"/><path id="installed" d="M389 352h22" stroke="#9de8d8" stroke-width="7" opacity="0"/><path id="fault" d="M389 352h22" stroke="#ffc180" stroke-width="7" opacity="0"/><path id="spare" d="M0 0h22" stroke="#9de8d8" stroke-width="7" opacity="0"/></g>
-<g id="crew" visibility="hidden" pointer-events="none"><path id="carrier" d="M-11 5H11V-5H-11Z" fill="#ffd99a"/><path id="repair" d="M-8 -7H6L13 0L6 7H-8Z" fill="#9ce5cc"/></g>
+<g id="rail"><path d="M304 352h192" stroke="#597680" stroke-width="7"/>
+<path d="M0 0h24" stroke="#9de8d8" stroke-width="7" id="cargo" visibility="hidden"/></g>
+<g id="crew"></g>
 </svg>
 </section>
 <div class="controls" id="controls" hidden><button id="pause">Pause workshop</button></div>
@@ -53,41 +55,90 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 <script>
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let paused=false, elapsed=0, last;
+const NS='http://www.w3.org/2000/svg';
+const residents=new Map();
+const slots=[332,388,444].map(x=>{
+  const node=document.createElementNS(NS,'path');
+  node.setAttribute('d','M'+x+' 352h24');
+  node.setAttribute('stroke','#9de8d8');
+  node.setAttribute('stroke-width','7');
+  $('rail').insertBefore(node,$('cargo'));
+  return {x,node,color:'#9de8d8'};
+});
+
+let paused=false, last, dock, quiet=2, job, previousSlot, previousWorker;
 function point(node,x,y){node.setAttribute('transform','translate('+x+' '+y+')')}
-function travel(node,a,b,t){t=Math.max(0,Math.min(1,t));point(node,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t)}
-let dock;
-const source=[335,352], joint=[389,352];
+function center(node){
+  const box=node.getBoundingClientRect();
+  return [box.left+box.width/2,box.top+box.height/2];
+}
 function locateDock(){
   const scene=$('operations').getBoundingClientRect();
-  const port=$('dock').getBoundingClientRect();
-  dock=[
-    (port.left+port.width/2-scene.left)*620/scene.width,
-    (port.top+port.height/2-scene.top)*390/scene.height
-  ];
+  const [x,y]=center($('dock'));
+  dock=[(x-scene.left)*620/scene.width,(y-scene.top)*390/scene.height];
 }
-function service(seconds){
-  const cycle=Math.floor(seconds/20), t=seconds%20;
-  const offset=cycle%2 ? 16 : 0;
-  const target=[joint[0]+offset,joint[1]];
-  const carrier=$('carrier'), repair=$('repair');
-  travel(carrier,dock,source,t/2);
-  if(t>=2) travel(carrier,source,dock,(t-3)/2);
-  travel(repair,dock,source,(t-4)/2.5);
-  if(t>=7) travel(repair,source,target,(t-7)/2);
-  if(t>=10.5) travel(repair,target,dock,(t-10.5)/3);
-  point($('fault'),offset,0);
-  $('fault').style.opacity=t>=3&&t<9?'1':'0';
-  $('fault').setAttribute('stroke',t>=7?'#132632':'#ffc180');
-  $('spare').style.opacity=t>=7&&t<9?'1':'0';
-  point($('installed'),offset,0);
-  $('installed').style.opacity=t>=9?'1':'0';
-  travel($('spare'),source,target,(t-7)/2);
+function register(cursor){
+  if(residents.has(cursor.id)) return;
+  const berth=document.createElement('span');
+  berth.className='berth';
+  berth.title=cursor.name;
+  berth.style.setProperty('--worker',cursor.color);
+  berth.dataset.home='false';
+  $('dock').append(berth);
+  residents.set(cursor.id,{cursor,berth});
+}
+
+function dispatch(){
+  const workers=[...residents.values()].filter(worker=>worker!==previousWorker);
+  const pool=workers.length?workers:[...residents.values()];
+  const worker=pool[Math.floor(Math.random()*pool.length)];
+  if(!worker) return;
+  const choices=slots.filter(slot=>slot!==previousSlot);
+  const slot=choices[Math.floor(Math.random()*choices.length)];
+  const node=document.createElementNS(NS,'path');
+  node.setAttribute('d','M0 0L5 17L9 10L17 7Z');
+  node.setAttribute('fill',worker.cursor.color);
+  $('crew').append(node);
+  worker.berth.dataset.home='false';
+  const color=slot.color==='#9de8d8'?'#a7c7ff':'#9de8d8';
+  const replace=Math.random()<.7;
+  $('cargo').setAttribute('stroke',color);
+  job={worker,slot,node,time:0,color,replace,travel:1.2+Math.random()*1.1};
+  previousWorker=worker;
+  previousSlot=slot;
+}
+function service(dt){
+  if(!job){
+    quiet-=dt;
+    if(quiet<=0&&residents.size) dispatch();
+    return;
+  }
+  const {worker,slot,node,color,replace,travel}=job;
+  const time=job.time+=dt;
+  const work=replace?1.25:.65;
+  const target=[slot.x,343];
+  const fraction=Math.min(1,time/travel,1-(time-travel-work)/travel);
+  const t=Math.max(0,fraction);
+  const eased=t*t*(3-2*t);
+  const x=dock[0]+(target[0]-dock[0])*eased;
+  const y=dock[1]+(target[1]-dock[1])*eased-28*Math.sin(Math.PI*eased);
+  point(node,x,y);
+  const carrying=replace&&time<travel+work*.8;
+  $('cargo').setAttribute('visibility',carrying?'visible':'hidden');
+  if(carrying) point($('cargo'),x,y+9);
+  if(replace&&time>=travel+work*.8) slot.color=color;
+  const working=time>=travel&&time<travel+work*.8;
+  slot.node.setAttribute('stroke',working?(replace?'#ffc180':'#e3f9f5'):slot.color);
+  if(time>=2*travel+work){
+    node.remove();
+    worker.berth.dataset.home='true';
+    job=null;
+    quiet=1.5+Math.random()*4;
+  }
 }
 function frame(now){
-  if(last!==undefined&&!paused) elapsed+=Math.min(45,now-last);
+  if(last!==undefined&&!paused) service(Math.min(.05,(now-last)/1000));
   last=now;
-  if(!paused) service(elapsed/1000);
   requestAnimationFrame(frame);
 }
 if(!reduced){
@@ -101,15 +152,12 @@ if(!reduced){
     presentation.inert=false;
     loader.hidden=true;
     $('operations').removeAttribute('hidden');
-    $('crew').setAttribute('visibility','visible');
-    $('rail').setAttribute('visibility','visible');
+    for(const {berth} of residents.values()) berth.dataset.home='true';
     $('controls').hidden=false;
     locateDock();
     new ResizeObserver(locateDock).observe($('scene'));
-    service(0);
     requestAnimationFrame(frame);
   }
-  window.addEventListener('lotus:swarm-built',()=>window.__swarmRebuild.stop(true),{once:true});
   window.addEventListener('lotus:swarm-exit',finishOpening,{once:true});
   $('pause').onclick=()=>{
     paused=!paused;
@@ -120,8 +168,9 @@ if(!reduced){
   script.src='./living-mind-tour-preview/vendor/agent-swarm.js?revision=lotus-live-3';
   script.addEventListener('error',finishOpening,{once:true});
   script.addEventListener('load',()=>{
-    const view=window.__swarmRebuild?.app?.view;
-    if(!view){finishOpening();return;}
+    const app=window.__swarmRebuild?.app;
+    if(!app?.view){finishOpening();return;}
+    const {view,engine}=app;
     // Keep the real page covered while the reference engine measures and paints it.
     view.bg.style.transition='none';
     view.bg.style.opacity='1';
@@ -139,6 +188,58 @@ if(!reduced){
     view.root.append(responsive);
     document.documentElement.classList.remove('building');
     loader.hidden=true;
+
+    // The opening uses the Living Mind tasks, with our warehouse as their origin.
+    const warehouse=()=>{
+      const [x,y]=center($('dock'));
+      return engine.fromViewport(x,y);
+    };
+    const beacon=document.createElement('div');
+    beacon.style.cssText='position:absolute;width:16px;height:10px;border:1px solid #85c4be;border-radius:2px;transform:translate(-50%,-50%);pointer-events:none';
+    view.root.insertBefore(beacon,view.cursorsEl);
+    beacon.hidden=true;
+    const makeCursor=engine.makeCursor.bind(engine);
+    engine.makeCursor=()=>{
+      const {x,y}=warehouse();
+      const cursor=makeCursor(x,y);
+      register(cursor);
+      return cursor;
+    };
+    engine.leave=function*(cursor){
+      yield* engine.moveTo(cursor,warehouse,{speed:.85});
+      residents.get(cursor.id).berth.dataset.home='true';
+    };
+    const start=engine.onStart;
+    engine.onStart=()=>{
+      start();
+      beacon.hidden=false;
+      engine.cursors.length=8;
+      for(const cursor of engine.cursors){
+        Object.assign(cursor,warehouse(),{vx:0,vy:0});
+        register(cursor);
+      }
+    };
+    const step=engine.step.bind(engine);
+    engine.step=dt=>{
+      if(!engine.started) return;
+      const [x,y]=center($('dock'));
+      beacon.style.left=x+'px';
+      beacon.style.top=y+'px';
+      step(dt);
+      if(engine.releasing&&!engine.cursors.length&&window.__swarmRebuild.app===app){
+        window.__swarmRebuild.stop(true);
+      }
+    };
+    window.addEventListener('lotus:swarm-built',()=>{
+      engine.releasing=true;
+      for(const cursor of engine.cursors){
+        cursor.gen=null;
+        cursor.follow=false;
+      }
+      view.status.textContent='Builders returning to the warehouse';
+      view.root.querySelector('[data-a="live"]').hidden=true;
+      view.root.querySelector('[data-a="replay"]').hidden=true;
+    },{once:true});
   },{once:true});
   document.head.append(script);
 }
