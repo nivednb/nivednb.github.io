@@ -30,14 +30,6 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 .depot-store{display:flex;gap:3px;justify-content:center;margin-top:5px;min-height:5px}
 .depot-store i{width:4px;height:5px;background:#4e6670}.depot-store i[data-stock=true]{background:#e5c587}
 #operations{position:absolute;inset:0;height:100%;overflow:visible;pointer-events:none}
-[data-layout=right] header{text-align:right}
-[data-layout=right] .workshop{grid-template-columns:minmax(0,3fr) minmax(70px,1fr)}
-[data-layout=right] #workhouse{grid-column:2;grid-row:1}
-[data-layout=right] #landing{grid-column:1;grid-row:1;border-left:0;padding-left:0;border-right:1px dashed #517480;padding-right:clamp(8px,2vw,20px)}
-[data-layout=center] header{text-align:center}
-[data-layout=center] #landing{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-layout=center] #landing a{padding:clamp(6px,2vw,18px)}
-[data-layout=center] #landing strong{font-size:clamp(13px,2.3vw,26px)}
 #floor-controls{margin-bottom:10px}#floor-controls small{color:#c0d2ce}#floor h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px;color:#b7d7d6}
 #loading{position:fixed;inset:0;background:#0b171f;text-align:center;z-index:1}
 #loading[hidden]{display:none}.building #loading[hidden]{display:block}
@@ -48,6 +40,45 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 @keyframes orbit{from{transform:rotate(0) translateX(0)}to{transform:rotate(360deg) translateX(12px)}}
 .controls{display:flex;gap:8px;margin-top:12px}.controls[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.queued{animation:none}}
+
+body{background:#0b171f;color:#e9eee1}
+main{max-width:1120px;padding:clamp(14px,4vw,52px)}
+header{display:flex;align-items:end;justify-content:space-between;gap:14px;margin-bottom:22px;padding:0 0 16px;border-bottom:1px solid #3a524d}
+header p{margin:0;max-width:29ch;font-size:clamp(12px,1.5vw,16px);line-height:1.5}
+h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(44px,8vw,96px);white-space:nowrap}
+#scene{padding:clamp(12px,3vw,32px);border-radius:2px 32px 0 0;background:#101e25}
+.workshop{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,.65fr) minmax(0,1fr);gap:0;align-items:center}
+#landing{display:contents}
+#landing a{position:relative;display:grid;align-content:space-between;min-width:0;min-height:190px;padding:clamp(12px,2.5vw,30px);border:1px solid var(--district);border-radius:2px 22px 2px 22px;background:#111f26;color:#f2eee0}
+#landing a::after{content:'';position:absolute;top:68%;width:12px;border-top:2px solid var(--district)}
+#landing a:first-child::after{left:100%}
+#landing a:last-child::after{right:100%}
+#landing #mind{--district:#8dbca6;grid-column:1;grid-row:1}
+#landing #pod{--district:#d8a883;grid-column:3;grid-row:1;background:#241e23}
+[data-layout=right] #landing #mind{grid-column:3}
+[data-layout=right] #landing #pod{grid-column:1}
+#landing strong{font-family:Georgia,serif;font-weight:400;font-size:clamp(20px,3vw,37px)}
+#landing span{font-size:clamp(10px,1.3vw,14px)}
+#landing .district-art{height:54px;max-width:220px;color:var(--district);margin-bottom:18px}
+#workhouse{grid-column:2;grid-row:1;min-height:140px;margin:0 12px;padding:12px 4px;border:1px solid #708e81;border-radius:48% 48% 3px 3px;background:#1b3335;color:#e4e9da}
+#workhouse strong{font:600 clamp(10px,1.4vw,16px) ui-monospace,monospace;letter-spacing:.04em}
+#dock{width:82%;border-radius:3px}
+.core-art{display:grid;place-items:center;width:46px;height:46px;border:1px solid #80b6a8;border-radius:50%;color:#dcdec1;font:19px Georgia,serif}
+#floor{position:relative;margin-top:0;border-top:0;border-radius:0 0 26px 2px;background:#101e25}
+#floor h2{color:#9fbaaa;font:11px ui-monospace,monospace;letter-spacing:.13em}
+#floor-plan{background-color:#12262d;border-radius:3px}
+.bay{border-radius:3px 11px 3px 11px}
+@media(max-width:540px){
+ header{align-items:start;flex-direction:column;gap:5px}
+ .workshop{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px;row-gap:11px}
+ #workhouse{grid-row:1;grid-column:1/-1;min-height:0;width:110px;justify-self:center;margin:0;gap:7px}
+ .core-art{width:28px;height:28px;font-size:14px}
+ #landing #mind,#landing #pod{grid-row:2;min-height:125px}
+ #landing #mind,[data-layout=right] #landing #pod{grid-column:1}
+ #landing #pod,[data-layout=right] #landing #mind{grid-column:2}
+ #landing .district-art{height:34px;margin-bottom:9px}
+ #landing a::after{display:none}
+}
 </style>
 <div id="loading" hidden role="status"><div class="engine-intro"><svg id="queue" viewBox="0 0 180 180" aria-hidden="true">
 <circle cx="90" cy="90" r="58" fill="none" stroke="#395765" stroke-dasharray="3 5"/>
@@ -55,13 +86,13 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 <circle class="queued" cx="90" cy="34" r="5" fill="#ffe0a5"/><circle class="queued" cx="90" cy="34" r="5" fill="#8ce3ce"/><circle class="queued" cx="90" cy="34" r="5" fill="#c3a4f5"/>
 </svg><span>N.Engine</span></div></div>
 <main id="presentation">
-<header><h1>Nived NB</h1><p>Engineering, interactive systems, and music.</p></header>
+<header><h1>Nived NB</h1><p>A working model of how I think, build, and listen.</p></header>
 <section id="scene" aria-label="Nemix workshop, Living Mind and MyPod">
 <div class="workshop">
-  <div id="workhouse"><strong>N.Engine</strong><div id="dock" aria-label="Builder storage"></div></div>
+  <div id="workhouse"><strong>N.Engine</strong><span class="core-art" aria-hidden="true">N</span><div id="dock" aria-label="Builder storage"></div></div>
   <nav id="landing" aria-label="Projects">
-    <a id="mind" href="/living-mind-tour-preview/"><strong>Living Mind ↗</strong><span>Digital engineering portfolio</span></a>
-    <a id="pod" href="/MyPod/"><strong>MyPod ↗</strong><span>Offline music player</span></a>
+    <a id="mind" href="/living-mind-tour-preview/"><svg class="district-art" viewBox="0 0 150 54" aria-hidden="true"><path d="M6 40L29 13L58 30L83 8L113 21L143 9M29 13L39 45L83 8L92 44L143 9M58 30L92 44L113 21L137 45" fill="none" stroke="currentColor"/><path d="M6 40h0m23-27h0m10 32h0m19-15h0m25-22h0m9 36h0m21-23h0m24 24h0m6-36h0" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></svg><div><strong>Living Mind ↗</strong><span>Digital engineering portfolio</span></div></a>
+    <a id="pod" href="/MyPod/"><svg class="district-art" viewBox="0 0 150 54" aria-hidden="true"><path d="M3 27h144M10 23v8m10-13v18m10-24v30m10-35v40m10-34v28m10-21v14m10-23v32m10-42v52m10-38v24m10-19v14m10-23v32m10-24v16m10-13v10m10-8v6" fill="none" stroke="currentColor" stroke-linecap="round"/></svg><div><strong>MyPod ↗</strong><span>Offline music player</span></div></a>
   </nav>
 </div>
 </section>
@@ -80,10 +111,10 @@ const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const NS='http://www.w3.org/2000/svg';
 const residents=new Map();
-const layouts=['left','right','center'];
+const layouts=['left','right'];
 const presentation=$('presentation');
 presentation.dataset.layout=layouts[Math.floor(Math.random()*layouts.length)];
-if(Math.random()>.5) $('landing').prepend($('pod'));
+if(presentation.dataset.layout==='right') $('landing').prepend($('pod'));
 const patterns=[
   'M-34 -18H24L34 -8V18H-24L-34 8Z M-24 0H24',
   'M-34 -14H34V14H-34Z M-19 -14V14 M19 -14V14',
