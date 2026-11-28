@@ -24,7 +24,7 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 #floor-ramp{position:absolute;left:11.39%;top:6.67%;translate:-50% -50%;width:2.3%;aspect-ratio:1;border:1px solid #8ec2bd;border-radius:50%;background:#11232d}
 .bay{position:absolute;width:20.56%;height:23.33%;transform:translate(-50%,-50%);border:1px solid #355562;border-radius:clamp(4px,1vw,12px);background:#142b37}
 .bay[data-active=false]{background:#122530;border-style:dashed}.bay[data-active=false] svg{opacity:.34}
-.bay svg{position:absolute;left:23%;top:22%;width:54%;height:56%}
+.bay[data-damaged=true]{border-color:#de8773;background:#35252a}.bay[data-damaged=true] svg{opacity:.18}.bay:focus-visible{outline:2px solid #ffce9c}.bay svg{position:absolute;left:23%;top:22%;width:54%;height:56%}
 .bay-lamp{position:absolute;right:9%;top:13%;width:6%;aspect-ratio:1;border-radius:50%;background:#7bb8b0}
 .depot{width:16%;height:21%;display:grid;place-content:center;text-align:center;border-color:#527f86;background:#183641;color:#b5dad9;font-size:clamp(7px,1.25vw,12px)}
 .depot-store{display:flex;gap:3px;justify-content:center;margin-top:5px;min-height:5px}
@@ -38,7 +38,7 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 [data-layout=center] #landing{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-layout=center] #landing a{padding:clamp(6px,2vw,18px)}
 [data-layout=center] #landing strong{font-size:clamp(13px,2.3vw,26px)}
-#floor h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px;color:#b7d7d6}
+#floor-controls{margin-bottom:10px}#floor-controls small{color:#c0d2ce}#floor h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px;color:#b7d7d6}
 #loading{position:fixed;inset:0;background:#0b171f;text-align:center;z-index:1}
 #loading[hidden]{display:none}.building #loading[hidden]{display:block}
 .engine-intro{position:absolute;left:var(--engine-x,50%);top:var(--engine-y,50%);width:112px;transform:translate(-50%,-50%)}
@@ -72,6 +72,7 @@ button{background:#223840;color:inherit;border:1px solid #6f989a;border-radius:6
 <svg id="operations" viewBox="0 0 720 420" aria-hidden="true"><g id="circuit"></g><g id="crew"></g></svg>
 </div>
 </section>
+<div id="floor-controls" hidden><button id="break-branch">Damage a branch</button> <small id="repair-status" role="status">Select a bay to damage it.</small></div>
 <div class="controls" id="controls" hidden><button id="pause">Pause workshop</button></div>
 </main>
 <script>
@@ -188,15 +189,16 @@ function supply(depot){
   deliveries.push({depot,worker,node,time:0});
   previousWorker=worker;
 }
-function dispatch(bay,depot,worker){
+function dispatch(bay,depot,worker,major=false){
   const node=svg('g',{},$('crew'));
-  svg('path',{d:'M-5 0L0 -5L5 0L0 5Z',fill:depot.id?'#c3a1ce':'#80d9cb',stroke:'#10232c'},node);
+  svg('path',{d:major?'M0 -5L5 14L11 6L20 2Z':'M-7 0L0 -7L7 0L0 7Z',fill:major?worker.cursor.color:depot.id?'#c3a1ce':'#80d9cb',stroke:'#10232c'},node);
   const variant=(bay.variant+Math.floor(random(1,patterns.length)))%patterns.length;
   const cargo=svg('path',{d:patterns[variant],fill:'#182e39',stroke:colors[variant],transform:'translate(11 7) scale(.22)','stroke-width':4},node);
   worker.busy=true;
-  stock(depot,-1);
+  if(major) worker.berth.dataset.home='false';
+  else stock(depot,-1);
   bay.lamp.style.background='#ffce9c';
-  jobs.push({worker,depot,bay,node,cargo,variant,time:0,travel:random(2,3.4),installed:false});
+  jobs.push({worker,depot,bay,node,cargo,variant,major,time:0,travel:major?3.8:random(2,3.4),installed:false});
 }
 function routePoint(node,from,to,t,via=[]){
   const eased=t*t*(3-2*t);
@@ -263,10 +265,45 @@ function detour(from,to,boxes){
   }
   return [];
 }
+function markDamage(bay,major){
+  bay.damage=major?'major':bay.damage||'minor';
+  bay.needsWork=true;
+  bay.due=clock;
+  bay.group.dataset.damaged='true';
+  bay.group.setAttribute('aria-pressed','true');
+  bay.lamp.style.background='#f0967e';
+  if(bay.link) bay.link.style.visibility='hidden';
+}
+function damage(targets,major=false){
+  for(const bay of targets) markDamage(bay,major);
+  const escalation=bays.filter(bay=>bay.damage).length>=3;
+  if(escalation) for(const bay of bays.filter(bay=>bay.damage)) markDamage(bay,true);
+  $('repair-status').textContent=major||escalation
+    ? 'Branch failure. N.Engine is sending builders.'
+    : bayMessage(targets[0]);
+}
+function bayMessage(bay){
+  return 'Bay damaged. '+bay.depot.name+' will send a crew.';
+}
+for(const [i,bay] of bays.entries()){
+  bay.group.removeAttribute('aria-hidden');
+  bay.group.setAttribute('role','button');
+  bay.group.setAttribute('aria-label','Damage bay '+(i+1));
+  bay.group.setAttribute('aria-pressed','false');
+  bay.group.addEventListener('click',()=>{if(residents.size&&!reduced) damage([bay]);});
+  bay.group.addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' '){event.preventDefault();bay.group.click();}
+  });
+}
+let nextBranch=0;
+$('break-branch').onclick=()=>{
+  const row=nextBranch++%3;
+  damage(bays.slice(row*3,row*3+3),true);
+};
 function service(dt){
   clock+=dt;
   for(const bay of bays){
-    const connected=bay.upstream?bay.upstream.live:bay.depot.readyAt!==null;
+    const connected=bay.upstream?bay.upstream.live&&!bay.upstream.damage:bay.depot.readyAt!==null;
     if(connected&&clock>=bay.due&&!bay.needsWork){
       bay.needsWork=true;
       bay.lamp.style.background='#d88e57';
@@ -291,25 +328,30 @@ function service(dt){
       deliveries.splice(i,1);
     }
   }
-  if(jobs.length<4&&clock>=nextDispatch){
-    const pending=bays.filter(b=>b.needsWork&&!jobs.some(job=>job.bay===b)).sort((a,b)=>a.due-b.due);
+  if(jobs.length<7&&clock>=nextDispatch){
+    const pending=bays.filter(b=>b.needsWork&&!jobs.some(job=>job.bay===b)).sort((a,b)=>Number(!!b.damage)-Number(!!a.damage)||a.due-b.due);
     for(const bay of pending){
       const depot=bay.depot;
-      const worker=depot.workers.find(w=>!w.busy);
-      if(!worker||!depot.stock) continue;
-      dispatch(bay,depot,worker);
-      nextDispatch=clock+random(.6,1.5);
+      const major=bay.damage==='major';
+      const worker=major
+        ? [...residents.values()].find(w=>w.berth.dataset.home==='true')
+        : depot.workers.find(w=>!w.busy);
+      if(!worker||(!major&&(!depot.stock||depot.readyAt===null))) continue;
+      dispatch(bay,depot,worker,major);
+      nextDispatch=clock+random(.25,.65);
       break;
     }
   }
   for(const job of jobs){
     const {bay,node,cargo,variant,travel}=job;
-    const time=job.time+=dt;
+    const time=job.time+=dt*(job.major?1:1.6);
     const route=Math.max(0,Math.min(1,time/travel,(2*travel+1.4-time)/travel));
-    routePoint(node,[job.depot.x,job.depot.y],[bay.x-12,bay.y],route,bayAisle(job.depot,bay));
+    const aisle=bayAisle(job.depot,bay);
+    routePoint(node,job.major?dock:[job.depot.x,job.depot.y],[bay.x-12,bay.y],route,
+      job.major?[[dock[0],18],[82,18],...aisle]:aisle);
     if(time>=travel&&!job.installed) bay.part.setAttribute('opacity','.42');
     if(time>=travel+1.4&&!job.installed){
-      if(bay.live){
+      if(bay.live&&!bay.damage){
         cargo.setAttribute('d',patterns[bay.variant]);
         cargo.setAttribute('stroke','#a37a64');
       }else{
@@ -319,13 +361,19 @@ function service(dt){
       }
       bay.variant=variant;
       layConnection(bay);
-      pulseConnection(bay);
+      if((bay.damage&&bay.damage!=='major')||job.major){
+        bay.damage=null;
+        bay.group.dataset.damaged='false';
+        bay.group.setAttribute('aria-pressed','false');
+        bay.link.style.visibility='';
+      }
+      if(!bay.damage) pulseConnection(bay);
       const downstream=bays.find(next=>next.upstream===bay);
       if(downstream&&!downstream.live) downstream.due=clock+random(.5,2.2);
       bay.part.setAttribute('d',patterns[variant]);
       bay.part.setAttribute('stroke',colors[variant]);
       bay.part.setAttribute('opacity','1');
-      bay.lamp.style.background=colors[variant];
+      bay.lamp.style.background=bay.damage?'#f0967e':colors[variant];
       job.installed=true;
     }
   }
@@ -334,8 +382,10 @@ function service(dt){
     if(job.time<2*job.travel+1.4) continue;
     job.node.remove();
     job.worker.busy=false;
-    job.bay.due=clock+random(21,39);
-    job.bay.needsWork=false;
+    if(job.major) job.worker.berth.dataset.home='true';
+    job.bay.due=job.bay.damage?clock:clock+random(8,19);
+    job.bay.needsWork=!!job.bay.damage;
+    if(!bays.some(bay=>bay.damage)) $('repair-status').textContent='Select a bay to damage it.';
     jobs.splice(i,1);
   }
 }
@@ -372,6 +422,10 @@ if(!reduced){
     loader.hidden=true;
     for(const {berth} of residents.values()) berth.dataset.home='true';
     $('controls').hidden=false;
+    if(residents.size){
+      $('floor-controls').hidden=false;
+      for(const bay of bays) bay.group.tabIndex=0;
+    }
     locateDock();
     const layout=new ResizeObserver(locateDock);
     layout.observe($('scene'));
