@@ -1,0 +1,4 @@
+// One persistent landmark per territory: the first specialized facility.
+// Geometry is part of its delivered construction blueprint, not a new facility.
+export function isLandmark(f){return f.landmark===true;}
+export function landmarkParts(f){if(!isLandmark(f))return [];const p=[],add=(x,y,z,w,d,h,kind)=>p.push({x,y,z,w,d,h,kind});const mind=f.project==='mind',shell=mind?'mindShell':'podShell',light=mind?'mindLight':'podLight';if(mind){for(const x of [-.85,.85]){add(x,0,.16,.48,.75,3.1,shell);add(x,0,3.26,.35,.6,.18,light);}add(0,0,2.75,2.15,.6,.32,shell);add(0,0,3.07,.65,.65,.65,light);}else{for(const x of [-1.2,1.2])for(const y of [-.9,.9])add(x,y,.16,.22,.22,2.45,shell);for(const y of [-.9,.9])add(0,y,2.61,2.65,.28,.24,shell);add(0,0,2.85,2.65,2.05,.22,shell);add(0,0,3.07,1.7,.3,.16,light);}return p;}
