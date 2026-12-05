@@ -5,6 +5,7 @@ import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs';
 
 const svg=document.querySelector('#city');
 const scenery=document.querySelector('#scenery');
+const roads=document.querySelector('#routes');
 const entranceLayer=document.querySelector('#entrances');
 const workerLayer=document.querySelector('#workers');
 const genesis=document.querySelector('#genesis');
@@ -18,7 +19,7 @@ const panelSpecs={
  pod:{name:'MyPod',tag:'02 / Sound workshop',note:'An offline music player',href:'/MyPod/',color:'#f2bb86',icon:'M3 14v4m4-8v12m4-16v20m4-17v14m4-20v26m4-21v16m4-12v8'}
 };
 const points=n=>Number(n.toFixed(2));
-const routes=new Map(),terminals=new Map(),workers=new Map(),sparks=new Map(),serviceRequests=new Map();
+const routes=new Map(),roadNodes=new Map(),terminals=new Map(),workers=new Map(),sparks=new Map(),serviceRequests=new Map();
 let readTo=world.events.length, layoutDirty=true, geometryDirty=true;
 let plan,renderedHeight=0,sceneBottom=0,available=0,last=0;
 let ready=new Set();
@@ -52,7 +53,7 @@ function applyEvent(e){
    if(f.hp>=95){
     service.button.setAttribute('aria-disabled','false');
     serviceRequests.delete(f.id);
-    status.textContent=`${service.name} restored by a district worker.`;
+    status.textContent=`${service.name} restored by a ${world.agents[e.agent]?.home===0?'founder':'district worker'}.`;
    }
   }
   if(f.id<world.visibleLimit){
@@ -63,14 +64,29 @@ function applyEvent(e){
 }
 function pathFor(e){
  const from=world.facilities[e.parent],to=world.facilities[e.facility];
- if(to.id>=world.visibleLimit||from.id>=world.visibleLimit||to.built===0)return '';
- const ink=to.project==='pod'?'#dca274':'#78bfb9';
  const coords=[[from.x,from.y],...e.route.map(p=>[p.x,p.y]),[to.x,to.y]].map(p=>project(...p).map(points));
- const path=coords.map((p,i)=>(i?'L':'M')+p.join(' ')).join('');
- return `<g data-route="${to.id}"><path d="${path}" fill="none" stroke="#1b1925" stroke-width="8" stroke-linejoin="round"/><path d="${path}" fill="none" stroke="${ink}" stroke-opacity=".44" stroke-width="1.25" stroke-dasharray="2 4"/></g>`;
+ return coords.map((p,i)=>(i?'L':'M')+p.join(' ')).join('');
 }
-function artwork(){
- return [...routes.values()].map(pathFor).join('')+renderBlueprints(world,project,14,{omitEngine:true});
+function drawRoads(){
+ for(const e of routes.values()){
+  if(e.facility>=world.visibleLimit||!(e.laid>0))continue;
+  const to=world.facilities[e.facility];
+  let road=roadNodes.get(e.facility);
+  if(!road){
+   const g=document.createElementNS(ns,'g');
+   const d=pathFor(e),ink=to.project==='pod'?'#dca274':'#78bfb9';
+   g.dataset.route=e.facility;g.dataset.builder=e.firstBuilder;
+   g.innerHTML=`<path class="roadbed" d="${d}" pathLength="1" stroke-dasharray="1" fill="none" stroke="#1b1925" stroke-width="8" stroke-linejoin="round"/><path class="bedlight" d="${d}" fill="none" stroke="${ink}" stroke-opacity=".44" stroke-width="1.25" stroke-dasharray="2 4"/>`;
+   roads.append(g);
+   road={bed:g.firstElementChild,lights:g.lastElementChild,laid:-1};
+   roadNodes.set(e.facility,road);layoutDirty=true;
+  }
+  if(e.laid===road.laid)continue;
+  road.laid=e.laid;
+  road.bed.setAttribute('stroke-dashoffset',1-e.laid);
+  road.bed.setAttribute('stroke',e.laid===1?'#1b1925':to.project==='pod'?'#8c634b':'#426a6b');
+  road.lights.setAttribute('opacity',e.laid===1?'1':'0');
+ }
 }
 function exhibitionFacilities(){
  return world.facilities.filter(f=>f.id<world.visibleLimit&&panelSpecs[f.exhibit?.id]&&f.exhibit.built>0);
@@ -169,8 +185,8 @@ function updateExhibitions(){
 }
 function adjustCanvas(){
  const bounds=entranceLayer.getBBox();
- const land=scenery.getBBox(),emblem=genesis.getBBox();
- sceneBottom=Math.max(sceneBottom,bounds.y+bounds.height,land.y+land.height,emblem.y+emblem.height);
+ const land=scenery.getBBox(),emblem=genesis.getBBox(),road=roads.getBBox();
+ sceneBottom=Math.max(sceneBottom,bounds.y+bounds.height,land.y+land.height,emblem.y+emblem.height,road.y+road.height);
  const h=sceneHeight(sceneBottom,plan);
  if(h!==renderedHeight){svg.setAttribute('viewBox',`0 0 ${SCENE_WIDTH} ${h}`);renderedHeight=h;}
 }
@@ -185,7 +201,8 @@ function updateWorld(){
   world.events=world.events.filter(e=>e.tick>=cutoff||historyTypes.has(e.type));
   readTo=world.events.length;lastPrune=world.tick;
  }
- if(geometryDirty){scenery.innerHTML=artwork();}
+ drawRoads();
+ if(geometryDirty){scenery.innerHTML=renderBlueprints(world,project,14,{omitEngine:true});}
  if(geometryDirty||layoutDirty){updateExhibitions();adjustCanvas();}
  geometryDirty=layoutDirty=false;
 }
