@@ -1,4 +1,4 @@
-import {Graph,Node,Edge,Dijkstra} from './vendor/yuka.mjs';
+import {Graph,Node,Edge,Dijkstra} from './vendor/yuka-graph.mjs';
 // Consumes the actual parent routes recorded at placement, not speculative edges.
 export function buildPhysicalNetwork(c){const graph=new Graph(),links=new Map();for(const f of c.facilities)graph.addNode(new Node(f.id));for(const e of c.events){if(e.type!=='physical-placement'||!e.route?.length)continue;let length=0;for(let i=1;i<e.route.length;i++)length+=Math.hypot(e.route[i].x-e.route[i-1].x,e.route[i].y-e.route[i-1].y);graph.addEdge(new Edge(e.parent,e.facility,length));links.set(`${e.parent}:${e.facility}`,e.route);links.set(`${e.facility}:${e.parent}`,[...e.route].reverse());}return {graph,links};}
 export function findPhysicalNetworkPath(network,from,to){if(from===to)return {nodes:[from],points:[]};const search=new Dijkstra(network.graph,from,to);search.search();if(!search.found)return null;const nodes=search.getPath(),points=[];for(let i=1;i<nodes.length;i++){const route=network.links.get(`${nodes[i-1]}:${nodes[i]}`);if(!route)return null;points.push(...route.map(p=>({...p})));}return {nodes,points};}
