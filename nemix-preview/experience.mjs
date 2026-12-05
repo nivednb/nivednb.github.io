@@ -1,9 +1,11 @@
 import {createWorld,project} from './world.mjs?rev=crew1';
 import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
 import {applyScroll} from './pacing.mjs?rev=crew1';
-import {createAssembly,assemblyPose} from './assembly.mjs?rev=crew1';
+import {createAssembly,assemblyPose} from './assembly.mjs?rev=frontier2';
 import {constructionParts} from './architecture.mjs';
 import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs';
+
+import {routeGeometry} from './route-work.mjs';
 
 const svg=document.querySelector('#city');
 const scenery=document.querySelector('#scenery');
@@ -15,6 +17,11 @@ const workerLayer=document.querySelector('#workers');
 const genesis=document.querySelector('#genesis');
 const main=document.querySelector('main');
 const status=document.querySelector('#build-status');
+const narrative=document.querySelector('#construction-note');
+const counter=document.querySelector('#construction-count');
+const intro=document.querySelector('#scroll-cue');
+const chapter=document.querySelector('.genesis-copy .overline');
+
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const world=createWorld();
 const ns='http://www.w3.org/2000/svg';
@@ -26,10 +33,14 @@ const panelSpecs={
 const points=n=>Number(n.toFixed(2));
 const routes=new Map(),roadNodes=new Map(),terminals=new Map(),workers=new Map(),serviceRequests=new Map(),workMarks=new Map();
 const installed=new Map(), exhibitUnits=new Map(), commissioned=new Set();
+const laidRoads=new Set(), scheduledRoads=new Set(), visibleRoads=new Map();
+const changedFacilities=new Set(),facilityDrawings=new Map();
+let displayedRouteCount=-1, displayedPhase='';
+
 let readTo=world.events.length, layoutDirty=true, geometryDirty=true;
 let plan,renderedHeight=0,sceneBottom=0,available=0,last=0;
 let ready=new Set();
-let actualFirstFrame=true,lastPrune=0;
+let actualFirstFrame=true,lastPrune=0,lastPaint=-Infinity;
 const historyTypes=new Set(['physical-placement','foundation','birth','build','complete','exhibit-build','annex-operational','blueprint-decision']);
 
 function viewport(){
@@ -62,6 +73,12 @@ const assembly=createAssembly({
  active:job=>{
   if(job.facility>=world.visibleLimit)return false;
   const f=world.facilities[job.facility],first=job.events[0].unit;
+  if(job.type==='road'){
+   const road=job.events[0];
+   return road.source.laid>=1&&(road.parent===0||installed.get(road.parent)?.has(1));
+  }
+  if(job.type==='build'&&routes.has(f.id)&&!laidRoads.has(f.id))return false;
+
   if(job.type==='exhibit-build')return first===installedStage(f.exhibit.id)+1&&(installed.get(f.id)?.size??0)>=(f.exhibit.id==='foundation'?1:f.need);
   if(job.type==='build')return first===1||installed.get(f.id)?.has(first-1);
   return installed.get(f.id)?.has(1);
@@ -73,6 +90,7 @@ const assembly=createAssembly({
  },
  resolve:job=>{
   const f=world.facilities[job.facility];
+  if(job.type==='road')return job.events[0].geometry.at(1);
   if(job.type==='exhibit-build'){
    const slot=terminals.get(f.exhibit.id)?.slot;
    if(!slot)return null;
@@ -90,10 +108,17 @@ const assembly=createAssembly({
   return project(f.x,f.y);
  },
  settle:job=>{
+  if(job.type==='road'){
+   laidRoads.add(job.facility);
+   visibleRoads.set(job.facility,1);
+   return;
+  }
   if(job.type==='build'){
    const units=setFor(installed,job.facility);
    for(const e of job.events)units.add(e.unit);
+   changedFacilities.add(job.facility);
   }else if(job.type==='exhibit-build'){
+   layoutDirty=true;
    const f=world.facilities[job.facility];
    setFor(exhibitUnits,f.exhibit.id).add(job.events[0].unit);
    const t=terminals.get(f.exhibit.id);
@@ -124,30 +149,58 @@ function applyEvent(e){
 
  }
 }
-function pathFor(e){
- const from=world.facilities[e.parent],to=world.facilities[e.facility];
- const coords=[[from.x,from.y],...e.route.map(p=>[p.x,p.y]),[to.x,to.y]].map(p=>project(...p).map(points));
- return coords.map((p,i)=>(i?'L':'M')+p.join(' ')).join('');
+function scheduleRoads(){
+ for(const e of routes.values()){
+  if(e.facility>=world.visibleLimit||scheduledRoads.has(e.facility)||!Number.isInteger(e.firstBuilder))continue;
+  const from=world.facilities[e.parent],to=world.facilities[e.facility];
+  const coords=[[from.x,from.y],...e.route.map(p=>[p.x,p.y]),[to.x,to.y]].map(p=>project(...p).map(points));
+  const geometry=routeGeometry(coords);
+  scheduledRoads.add(e.facility);
+  assembly.enqueue({type:'road',agent:e.firstBuilder,facility:e.facility,parent:e.parent,source:e,geometry});
+  const g=document.createElementNS(ns,'g');
+  const ink=to.project==='pod'?'#dca274':'#78bfb9';
+  g.dataset.route=e.facility;g.dataset.builder=e.firstBuilder;g.style.visibility='hidden';
+  const lines=[
+   [ 'road-halo', 19, ink, .12 ],
+   [ 'road-bed', 10, '#29242d', 1 ],
+   [ 'road-trace', 2.2, ink, .76 ]
+  ];
+  for(const [name,width,color,opacity] of lines){
+   const path=document.createElementNS(ns,'path');
+   for(const [k,v] of Object.entries({class:name,d:geometry.d,pathLength:'1','stroke-dasharray':'1 1','stroke-dashoffset':'1',fill:'none',stroke:color,'stroke-width':width,'stroke-opacity':opacity,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);
+   g.append(path);
+  }
+  roads.append(g);
+  roadNodes.set(e.facility,{g,laid:-1,bottom:Math.max(...coords.map(p=>p[1]))+10});
+ }
 }
 function drawRoads(){
- for(const e of routes.values()){
-  if(e.facility>=world.visibleLimit||!(e.laid>0))continue;
-  const to=world.facilities[e.facility];
-  let road=roadNodes.get(e.facility);
-  if(!road){
-   const g=document.createElementNS(ns,'g');
-   const d=pathFor(e),ink=to.project==='pod'?'#dca274':'#78bfb9';
-   g.dataset.route=e.facility;g.dataset.builder=e.firstBuilder;
-   g.innerHTML=`<path class="roadbed" d="${d}" pathLength="1" stroke-dasharray="1" fill="none" stroke="#1b1925" stroke-width="8" stroke-linejoin="round"/><path class="bedlight" d="${d}" fill="none" stroke="${ink}" stroke-opacity=".44" stroke-width="1.25" stroke-dasharray="2 4"/>`;
-   roads.append(g);
-   road={bed:g.firstElementChild,lights:g.lastElementChild,laid:-1};
-   roadNodes.set(e.facility,road);layoutDirty=true;
-  }
-  if(e.laid===road.laid)continue;
-  road.laid=e.laid;
-  road.bed.setAttribute('stroke-dashoffset',1-e.laid);
-  road.bed.setAttribute('stroke',e.laid===1?'#1b1925':to.project==='pod'?'#8c634b':'#426a6b');
-  road.lights.setAttribute('opacity',e.laid===1?'1':'0');
+ let expanded=false;
+ for(const [id,p] of visibleRoads){
+  const road=roadNodes.get(id);
+  const progress=Math.round(p*180)/180;
+  if(!road||progress===road.laid||progress===0)continue;
+  if(road.laid<0){road.g.style.visibility='';if(road.bottom>sceneBottom){sceneBottom=road.bottom;expanded=true;}}
+  road.laid=progress;
+  for(const path of road.g.children)path.setAttribute('stroke-dashoffset',1-progress);
+  if(progress===1){road.g.dataset.laid='true';visibleRoads.delete(id);}
+ }
+ if(expanded)resizeScene();
+}
+function updateNarrative(){
+ if(world.visibleLimit<=1)return;
+ const phase=ready.size===2?'open':laidRoads.size?'building':'surveying';
+ if(phase!==displayedPhase){
+  main.dataset.phase=phase;
+  intro.hidden=true;
+  narrative.hidden=false;
+  chapter.textContent=phase==='open'?'03 / DISTRICTS ONLINE':'02 / CONSTRUCTION';
+  narrative.textContent=phase==='open'?'The entrances are open. Crews keep the city running.':phase==='building'?'The pioneers are laying roads and building the entrances.':'The pioneers are tracing the first roads.';
+  displayedPhase=phase;
+ }
+ if(laidRoads.size!==displayedRouteCount){
+  counter.textContent=laidRoads.size?(`${String(laidRoads.size).padStart(2,'0')} ROUTES LAID`):'FRONTIER UNLOCKED';
+  displayedRouteCount=laidRoads.size;
  }
 }
 function exhibitionFacilities(){
@@ -260,8 +313,11 @@ function updateExhibitions(){
 }
 function adjustCanvas(){
  const bounds=entranceLayer.getBBox();
- const land=scenery.getBBox(),emblem=genesis.getBBox(),road=roads.getBBox();
- sceneBottom=Math.max(sceneBottom,bounds.y+bounds.height,land.y+land.height,emblem.y+emblem.height,road.y+road.height);
+ const land=scenery.getBBox(),emblem=genesis.getBBox();
+ sceneBottom=Math.max(sceneBottom,bounds.y+bounds.height,land.y+land.height,emblem.y+emblem.height);
+ resizeScene();
+}
+function resizeScene(){
  const h=sceneHeight(sceneBottom,plan);
  if(h!==renderedHeight){svg.setAttribute('viewBox',`0 0 ${SCENE_WIDTH} ${h}`);renderedHeight=h;}
 }
@@ -276,9 +332,25 @@ function updateWorld(){
   world.events=world.events.filter(e=>e.tick>=cutoff||historyTypes.has(e.type));
   readTo=world.events.length;lastPrune=world.tick;
  }
- drawRoads();
- if(geometryDirty){scenery.innerHTML=renderBlueprints(world,project,14,{omitEngine:true,installed});}
- if(geometryDirty||layoutDirty){updateExhibitions();adjustCanvas();}
+ scheduleRoads();
+ if(changedFacilities.size){
+  for(const id of changedFacilities){
+   let node=facilityDrawings.get(id);
+   const f=world.facilities[id];
+   if(!node){
+    node=document.createElementNS(ns,'g');
+    node.dataset.depth=f.x+f.y;
+    const after=Array.from(scenery.children).find(g=>Number(g.dataset.depth)>f.x+f.y);
+    scenery.insertBefore(node,after??null);
+    facilityDrawings.set(id,node);
+   }
+   node.innerHTML=renderBlueprints({facilities:[f],visibleLimit:world.visibleLimit},project,14,{omitEngine:true,installed});
+   node.dataset.installed=installed.get(id).size;
+  }
+  changedFacilities.clear();
+ }
+ if(layoutDirty)updateExhibitions();
+ if(geometryDirty||layoutDirty)adjustCanvas();
  geometryDirty=layoutDirty=false;
 }
 function drawWorkers(now){
@@ -308,30 +380,63 @@ function drawWorkers(now){
   }
   const factor=still||actualFirstFrame||job?1:.52;
   worker.x+=(x-worker.x)*factor;worker.y+=(y-worker.y)*factor;
-  worker.g.setAttribute('transform',`translate(${points(worker.x)} ${points(worker.y)})`);
-  if(job)worker.g.dataset.activity=job.type;else delete worker.g.dataset.activity;
-  worker.core.setAttribute('r',job?(plan.scale<.67?'6.8':'5'):a.cargo||a.outputCargo?(plan.scale<.67?'6':'4.2'):a.home===0?(plan.scale<.67?'4.2':'2.8'):'2.8');
+  const tx=points(worker.x),ty=points(worker.y);
+  if(tx!==worker.tx||ty!==worker.ty){
+   worker.g.setAttribute('transform',`translate(${tx} ${ty})`);worker.tx=tx;worker.ty=ty;
+  }
+  if(worker.activity!==job?.type){
+   if(job)worker.g.dataset.activity=job.type;else delete worker.g.dataset.activity;
+   worker.activity=job?.type;
+  }
+  if(job?.type==='road'){
+   visibleRoads.set(job.facility,pose.laid);
+  }
+  const radius=job?(plan.scale<.67?'6.8':'5'):a.cargo||a.outputCargo?(plan.scale<.67?'6':'4.2'):a.home===0?(plan.scale<.67?'4.2':'2.8'):'2.8';
+  if(radius!==worker.radius){worker.core.setAttribute('r',radius);worker.radius=radius;}
   seen.add(a.id);
-  if(job){
+  if(job&&job.type!=='road'){
    let mark=workMarks.get(a.id);
    if(!mark){
     const g=document.createElementNS(ns,'g');
-    g.innerHTML='<g class="install-part"></g><path class="install-outline" fill="none" stroke="#f2bc86" stroke-width="1.5" stroke-dasharray="3 4"/><path class="install-tool" fill="none" stroke="#fff4c2" stroke-width="1.8"/>';
-    guides.append(g);mark={g,part:g.firstElementChild,site:g.children[1],tool:g.lastElementChild,job:null};workMarks.set(a.id,mark);
+    g.innerHTML='<g class="install-part"></g><path class="install-grains"></path><path class="install-outline" fill="none" stroke="#f2bc86" stroke-width="1.5" stroke-dasharray="3 4"/><path class="install-tool" fill="none" stroke="#fff4c2" stroke-width="1.8"/>';
+    guides.append(g);mark={g,part:g.firstElementChild,grains:g.children[1],site:g.children[2],tool:g.lastElementChild,job:null};workMarks.set(a.id,mark);
    }
    if(mark.job!==job){
-    mark.job=job;mark.part.replaceChildren();
+    mark.job=job;mark.part.replaceChildren();mark.grains.setAttribute('d','');mark.samples=[];
     const f=world.facilities[job.facility];
     if(job.type==='build')mark.part.innerHTML=renderBlueprints({facilities:[f],visibleLimit:f.id+1},project,14,{omitEngine:true,installed:new Map([[f.id,new Set(job.events.map(e=>e.unit))]])});
     if(job.type==='exhibit-build'&&job.events[0].unit===1){
      const shell=terminals.get(f.exhibit.id)?.casing;
      if(shell)mark.part.append(shell.cloneNode(true));
     }
+    // Sample the delivered model's actual faces. The reveal finishes exactly
+    // on those faces, never as ambient confetti over a completed building.
+    const faces=Array.from(mark.part.querySelectorAll('polygon'));
+    mark.grains.setAttribute('fill',f.project==='pod'?'#f2bb86':'#a6e4da');
+    for(let i=0,n=Math.min(14,faces.length);i<n;i++){
+     const face=faces[Math.floor(i*faces.length/n)];
+     const pts=face.points;
+     let x=0,y=0;
+     for(let j=0;j<pts.numberOfItems;j++){x+=pts.getItem(j).x;y+=pts.getItem(j).y;}
+     if(!pts.numberOfItems)continue;
+     mark.samples.push({x:x/pts.numberOfItems,y:y/pts.numberOfItems,wave:Math.sin(i*2.39)});
+    }
    }
    const [tx,ty]=job.target, size=job.type==='exhibit-build'?14:9;
    const carry=pose.contact?1:.32+.68*(pose.progress/.59);
    mark.part.setAttribute('transform',`translate(${pose.contact?tx:x} ${pose.contact?ty:y}) scale(${carry}) translate(${-tx} ${-ty})`);
-   mark.part.setAttribute('opacity',pose.contact?'.92':'.76');
+   mark.part.setAttribute('opacity',pose.contact?String(.35+.61*Math.max(0,(pose.progress-.62)/.38)):'.78');
+   if(mark.samples.length&&pose.contact){
+    const t=Math.max(0,(pose.progress-.59)/.41);
+    mark.grains.style.visibility='';
+    const grain=plan.scale<.67?3.5:2.4,u=t*t*(3-2*t);
+    let path='';
+    for(const {x:px,y:py,wave} of mark.samples){
+     const x=points(tx+(px-tx)*u+wave*26*Math.sin(t*Math.PI)),y=points(ty+(py-ty)*u-(1-u)*(16+wave*12));
+     path+=`M${x} ${y-grain}l${grain} ${grain} -${grain} ${grain} -${grain} -${grain}Z`;
+    }
+    mark.grains.setAttribute('d',path);mark.grains.setAttribute('opacity',points(.93*(1-t*t)));
+   }else if(mark.samples.length)mark.grains.style.visibility='hidden';
    mark.site.setAttribute('d',`M${tx-size} ${ty}l${size} -${size/2} ${size} ${size/2} -${size} ${size/2}Z`);
    mark.site.setAttribute('opacity',pose.contact?'.8':'.35');
    mark.tool.setAttribute('d',pose.contact?`M${x} ${y}L${tx} ${ty}m-4 0h8m-4 -4v8`:`M${x-4} ${y+4}h8v7h-8Z`);
@@ -345,8 +450,8 @@ function drawWorkers(now){
    }
   }
  }
- for(const [id,w] of workers){w.g.style.display=seen.has(id)?'':'none';}
- for(const [id,m] of workMarks)if(!assembly.working.has(id)){m.g.remove();workMarks.delete(id);}
+ for(const [id,w] of workers){const value=seen.has(id);if(w.seen!==value){w.g.style.display=value?'':'none';w.seen=value;}}
+ for(const [id,m] of workMarks)if(!assembly.working.has(id)||assembly.working.get(id).type==='road'){m.g.remove();workMarks.delete(id);}
  actualFirstFrame=false;
 }
 function frame(now){
@@ -363,7 +468,10 @@ function frame(now){
  if(readTo!==world.events.length)updateWorld();
  assembly.advance(now);
  if(geometryDirty||layoutDirty)updateWorld();
- drawWorkers(now);
+ if(now-lastPaint>=24||actualFirstFrame){
+  drawWorkers(now);drawRoads();lastPaint=now;
+ }
+ updateNarrative();
  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

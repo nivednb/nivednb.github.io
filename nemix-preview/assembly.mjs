@@ -1,3 +1,4 @@
+import {routeProgress} from './route-work.mjs';
 // The visual work queue consumes existing simulation deliveries, not a second
 // independent animation timeline. A builder can install at only one site at a time.
 export function createAssembly({settle,resolve,near,still,active}){
@@ -33,13 +34,21 @@ export function createAssembly({settle,resolve,near,still,active}){
    job.origin=near(agent,job.target);
    job.start=now;
    // Only the visual dwell is accelerated during an intense parallel build.
-   job.duration=job.type==='exhibit-build'?550:job.type==='repair'?370:q.length>4?160:290;
+   job.duration=job.type==='road'?470:job.type==='exhibit-build'?550:job.type==='repair'?370:q.length>4?160:290;
    working.set(agent,job);
   }
  }
  return {enqueue,advance,working};
 }
 export function assemblyPose(job,now){
+ if(job.type==='road'){
+  const progress=routeProgress(job,now);
+  const join=Math.min(1,progress/.18);
+  const laid=Math.min(1,Math.max(0,(progress-.18)/.82));
+  const [x,y]=job.events[0].geometry.at(laid);
+  const [ox,oy]=job.origin;
+  return {x:x+(ox-x)*(1-join),y:y+(oy-y)*(1-join),progress,laid,contact:join===1};
+ }
  const p=Math.max(0,Math.min(1,(now-job.start)/job.duration));
  const [ox,oy]=job.origin,[tx,ty]=job.target;
  if(p<.59){
