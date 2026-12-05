@@ -1,4 +1,4 @@
-import {Civilization} from './simulation.mjs';
+import {Civilization} from './simulation.mjs?rev=crew1';
 
 export const project=(x,y)=>[500+(x-y)*14,310+(x+y)*8];
 export function createWorld(){

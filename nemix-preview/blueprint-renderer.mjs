@@ -5,12 +5,13 @@ const palette={foundation:'#354d59',frame:'#7497a6',core:'#b6f2dc',cargo:'#b99a6
 const pointList=points=>points.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ');
 const polygon=(points,fill,stroke='#293746')=>`<polygon points="${pointList(points)}" fill="${fill}" stroke="${stroke}" stroke-width=".58" stroke-linejoin="round"/>`;
 
-export function renderBlueprints(c,project,scale=14,{omitEngine=false}={}){
+export function renderBlueprints(c,project,scale=14,{omitEngine=false,installed}={}){
  const facilities=[];
  for(const f of c.facilities){
   if(f.id>=c.visibleLimit||(omitEngine&&f.id===0))continue;
   const parts=[];
   for(const p of visibleParts(f)){
+   if(installed&&p.unit!==0&&!installed.get(f.id)?.has(p.unit))continue;
    const x=f.x+p.x,y=f.y+p.y,z=p.z,pod=f.project==='pod';
    const corners=[[x-p.w/2,y-p.d/2],[x+p.w/2,y-p.d/2],[x+p.w/2,y+p.d/2],[x-p.w/2,y+p.d/2]];
    const base=corners.map(([a,b])=>{const [u,v]=project(a,b);return [u,v-z*scale]});

@@ -56,3 +56,9 @@ a.terminal:hover,a.terminal:focus-visible{outline:2px solid var(--t);outline-off
 .roadbed{transition:stroke-dashoffset .10s linear,stroke .18s ease}
 .bedlight{transition:opacity .20s ease}
 @media(prefers-reduced-motion:reduce){.roadbed,.bedlight{transition:none}}
+#station-controls .station[hidden]{display:none}
+#station-controls .station[data-exhibit=foundation]{background:#231b29}
+.station[data-exhibit=foundation] .terminal{--t:#e4c0a3;--panel:#302332;padding:5px 9px}
+.station[data-exhibit=foundation] strong{font-size:clamp(15px,3vw,20px)}
+.station[data-exhibit=foundation] .territory{font-size:8px;margin-bottom:1px}
+.install-tool{vector-effect:non-scaling-stroke}
