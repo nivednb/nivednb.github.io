@@ -18,7 +18,7 @@ with sync_playwright() as p:
     if(!seen && [...document.querySelectorAll('#routes .roadbed')].some(p=>{const x=+p.getAttribute('stroke-dashoffset');return x>0&&x<1})) {seen=true;window.partialRoadSeen=true;}
    }).observe(document.querySelector('#routes'),{attributes:true,childList:true,subtree:true});
   }""")
-  read="""() => ({height:document.documentElement.scrollHeight,scrollY:scrollY,over:document.documentElement.scrollWidth>innerWidth,polys:document.querySelectorAll('#scenery polygon').length,n:document.querySelectorAll('[data-worker]').length,residents:document.querySelectorAll('[data-crew=resident]').length,links:[...document.querySelectorAll('#entrances a')].map(e=>[e.getAttribute('href'),e.getBoundingClientRect().width,e.getBoundingClientRect().height]),focus:document.activeElement?.textContent?.trim().slice(0,40)})"""
+  read="""() => ({height:document.documentElement.scrollHeight,scrollY:scrollY,over:document.documentElement.scrollWidth>innerWidth,polys:document.querySelectorAll('#scenery polygon').length,n:document.querySelectorAll('[data-worker]').length,residents:document.querySelectorAll('[data-crew=resident]').length,links:[...document.querySelectorAll('#station-controls a')].map(e=>[e.getAttribute('href'),e.getBoundingClientRect().width,e.getBoundingClientRect().height]),focus:document.activeElement?.textContent?.trim().slice(0,40)})"""
   page.wait_for_timeout(750)
   start=page.evaluate(read);assert not start['polys'] and start['n']==12 and not start['links'];assert start['scrollY']==0
   page.screenshot(path=f'/tmp/nemix-qa-genesis-{w}.png')
@@ -58,8 +58,10 @@ with sync_playwright() as p:
     if name=='Living Mind': link.press('Enter')
     else: link.click()
    page.wait_for_timeout(100)
-  bounds=page.locator('#entrances a').evaluate_all('(links)=>links.map(a=>{let b=a.getBoundingClientRect();return [b.left,b.right,b.top,b.bottom]})')
-  notes=page.locator('#entrances a').evaluate_all('(links)=>links.map(a=>[a.clientHeight,a.scrollHeight])')
+  bounds=page.locator('#station-controls a').evaluate_all('(links)=>links.map(a=>{let b=a.getBoundingClientRect();return [b.left,b.right,b.top,b.bottom]})')
+  hits=page.locator('#station-controls a').evaluate_all('(links)=>links.map(a=>{let b=a.getBoundingClientRect();a.scrollIntoView({block:"nearest"});b=a.getBoundingClientRect();let hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return a.contains(hit)})')
+  assert all(hits),hits
+  notes=page.locator('#station-controls a').evaluate_all('(links)=>links.map(a=>[a.clientHeight,a.scrollHeight])')
   assert all(scroll<=client+2 for client,scroll in notes),notes
   (al,ar,at,ab),(bl,br,bt,bb)=bounds
   assert ar<=bl or br<=al or ab<=bt or bb<=at, bounds

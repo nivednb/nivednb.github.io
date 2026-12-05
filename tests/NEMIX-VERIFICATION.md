@@ -22,3 +22,7 @@ An independent 8,000-tick simulation with 27 incremental unlocks allocated all 2
 ### Worker-laid infrastructure follow-up
 
 A commissioned road now advances through the actual waypoints traversed by its first loaded builder, rather than appearing fully formed after delivery. Verified a partially installed road was visible in Chromium on desktop and phone layouts. All 27 roads finished with builder attribution under each of the four integration schedules. Roads and project links persist without releasing more construction on a backward scroll. The route layer has stable SVG nodes and adds no downloaded assets.
+
+### iPhone SE-sized WebKit regression and fix
+
+At 375×667 and 375×550, the original preview painted empty SVG station casings in Linux WebKit 26.5: transformed HTML inside SVG foreignObject had dimensions but did not paint or receive hits. Chromium at 375×667 and 800×1100 did not reproduce it. Move only the station controls to real HTML positioned at the same projected landmarks; SVG casings and simulation attribution remain unchanged. After the fix, actual simulated touch taps issued requests to both project paths at both WebKit viewports and both Chromium viewports. No horizontal overflow or page errors. This is engine emulation, not a physical iPhone test.
