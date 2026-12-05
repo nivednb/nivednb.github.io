@@ -1,6 +1,8 @@
-import {createWorld,project} from './world.mjs';
-import {renderBlueprints} from './blueprint-renderer.mjs';
-import {applyScroll} from './pacing.mjs';
+import {createWorld,project} from './world.mjs?rev=crew1';
+import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
+import {applyScroll} from './pacing.mjs?rev=crew1';
+import {createAssembly,assemblyPose} from './assembly.mjs?rev=crew1';
+import {constructionParts} from './architecture.mjs';
 import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs';
 
 const svg=document.querySelector('#city');
@@ -8,6 +10,7 @@ const scenery=document.querySelector('#scenery');
 const roads=document.querySelector('#routes');
 const entranceLayer=document.querySelector('#entrances');
 const stationLayer=document.querySelector('#station-controls');
+const guides=document.querySelector('#work-guides');
 const workerLayer=document.querySelector('#workers');
 const genesis=document.querySelector('#genesis');
 const main=document.querySelector('main');
@@ -16,11 +19,13 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const world=createWorld();
 const ns='http://www.w3.org/2000/svg';
 const panelSpecs={
+ foundation:{name:'Nived NB',tag:'Owner’s workshop',note:'A living portfolio',color:'#e4c0a3'},
  mind:{name:'Living Mind',tag:'01 / Research district',note:'Cognition, simulation & Lotus',href:'/living-mind-tour-preview/',color:'#a6e4da',icon:'M3 19L10 6l12 5 5 13M3 19l11 6 8-14M10 6l4 19 13-1'},
  pod:{name:'MyPod',tag:'02 / Sound workshop',note:'An offline music player',href:'/MyPod/',color:'#f2bb86',icon:'M3 14v4m4-8v12m4-16v20m4-17v14m4-20v26m4-21v16m4-12v8'}
 };
 const points=n=>Number(n.toFixed(2));
-const routes=new Map(),roadNodes=new Map(),terminals=new Map(),workers=new Map(),sparks=new Map(),serviceRequests=new Map();
+const routes=new Map(),roadNodes=new Map(),terminals=new Map(),workers=new Map(),serviceRequests=new Map(),workMarks=new Map();
+const installed=new Map(), exhibitUnits=new Map(), commissioned=new Set();
 let readTo=world.events.length, layoutDirty=true, geometryDirty=true;
 let plan,renderedHeight=0,sceneBottom=0,available=0,last=0;
 let ready=new Set();
@@ -42,11 +47,70 @@ function viewport(){
 window.addEventListener('resize',viewport);
 viewport();
 
+function setFor(map,key){
+ if(!map.has(key))map.set(key,new Set());
+ return map.get(key);
+}
+function installedStage(id){
+ const units=exhibitUnits.get(id);
+ let stage=0;
+ while(units?.has(stage+1))stage++;
+ return stage;
+}
+const assembly=createAssembly({
+ still:()=>reduced.matches,
+ active:job=>{
+  if(job.facility>=world.visibleLimit)return false;
+  const f=world.facilities[job.facility],first=job.events[0].unit;
+  if(job.type==='exhibit-build')return first===installedStage(f.exhibit.id)+1&&(installed.get(f.id)?.size??0)>=(f.exhibit.id==='foundation'?1:f.need);
+  if(job.type==='build')return first===1||installed.get(f.id)?.has(first-1);
+  return installed.get(f.id)?.has(1);
+ },
+ near:(id,target)=>{
+  const w=workers.get(id);
+  if(!w)return target;
+  return [w.x,w.y];
+ },
+ resolve:job=>{
+  const f=world.facilities[job.facility];
+  if(job.type==='exhibit-build'){
+   const slot=terminals.get(f.exhibit.id)?.slot;
+   if(!slot)return null;
+   // Work on the actual mounted panel, not at an unrelated model origin.
+   return [slot.x+slot.w*(job.events[0].unit===1?.18:.85),slot.y+slot.h*(job.events[0].unit===3?.72:.28)];
+  }
+  if(job.type==='build'){
+   const units=new Set(job.events.map(e=>e.unit));
+   const parts=constructionParts(f).filter(p=>units.has(p.unit));
+   if(parts.length){
+    const p=parts[0], [x,y]=project(f.x+p.x,f.y+p.y);
+    return [x,y-(p.z+p.h*.5)*14];
+   }
+  }
+  return project(f.x,f.y);
+ },
+ settle:job=>{
+  if(job.type==='build'){
+   const units=setFor(installed,job.facility);
+   for(const e of job.events)units.add(e.unit);
+  }else if(job.type==='exhibit-build'){
+   const f=world.facilities[job.facility];
+   setFor(exhibitUnits,f.exhibit.id).add(job.events[0].unit);
+   const t=terminals.get(f.exhibit.id);
+   if(t)t.station.dataset.builder=job.agent;
+  }
+  if(job.type!=='repair')geometryDirty=true;
+ }
+});
 function applyEvent(e){
  if(e.type==='physical-placement'){routes.set(e.facility,e);return}
  if(e.type==='build'||e.type==='exhibit-build'||e.type==='repair'){
-  if(e.type!=='repair')geometryDirty=true;
   const f=world.facilities[e.facility];
+  if(e.type==='exhibit-build'&&!panelSpecs[e.exhibit])return;
+  if(e.type==='exhibit-build'&&!commissioned.has(e.exhibit)){
+   commissioned.add(e.exhibit);layoutDirty=true;
+  }
+  assembly.enqueue(e);
   if(e.type==='repair'&&serviceRequests.has(f.id)){
    const service=serviceRequests.get(f.id);
    service.button.dataset.service=f.hp>=95?'restored':'repairing';
@@ -57,10 +121,7 @@ function applyEvent(e){
     status.textContent=`${service.name} restored by a ${world.agents[e.agent]?.home===0?'founder':'district worker'}.`;
    }
   }
-  if(f.id<world.visibleLimit){
-   sparks.get(f.id)?.node?.remove();
-   sparks.set(f.id,{time:performance.now(),project:f.project,kind:e.type});
-  }
+
  }
 }
 function pathFor(e){
@@ -90,11 +151,12 @@ function drawRoads(){
  }
 }
 function exhibitionFacilities(){
- return world.facilities.filter(f=>f.id<world.visibleLimit&&panelSpecs[f.exhibit?.id]&&f.exhibit.built>0);
+ return world.facilities.filter(f=>f.id<world.visibleLimit&&panelSpecs[f.exhibit?.id]&&commissioned.has(f.exhibit.id));
 }
 function terminalsLayout(facilities){
  const narrow=plan.scale<.67;
- const size={w:(narrow?148:222)/plan.scale,h:(narrow?125:131)/plan.scale};
+ const stationSize={w:(narrow?148:222)/plan.scale,h:(narrow?125:131)/plan.scale};
+ const nameSize={w:(narrow?120:174)/plan.scale,h:(narrow?51:62)/plan.scale};
  const gutter=30,d=1/plan.scale;
  const occupied=[];
  const fit=slot=>occupied.every(o=>slot.x>=o.x+o.w+12||slot.x+slot.w+12<=o.x||slot.y>=o.y+o.h+14||slot.y+slot.h+14<=o.y);
@@ -105,16 +167,22 @@ function terminalsLayout(facilities){
  }
  for(const f of facilities){
   if(occupied.some(o=>o.f.id===f.id))continue;
+  const identity=f.exhibit.id==='foundation';
+  const size=identity?nameSize:stationSize;
   const [ax,ay]=project(f.x,f.y);
   const city=world.facilities.filter(g=>g.id!==f.id&&g.id!==0&&g.built>0&&g.id<world.visibleLimit).map(g=>project(g.x,g.y));
   const options=[];
-  for(const yy of [26,67,-105,106,155,201])for(const xx of [0,-1,1]){
+  for(const yy of (identity?[-90,-132,34,72,110]:[26,67,-105,106,-153,-208,155,201]))for(const xx of [0,-1,1]){
    const x=Math.max(gutter,Math.min(SCENE_WIDTH-gutter-size.w,ax-size.w/2+xx*(size.w*.61+8*d)));
    const y=Math.max(138,ay+yy*d);
    const item={f,x,y,...size,scale:plan.scale};
    if(!fit(item))continue;
+   const engineOverlap=(x<570&&x+size.w>430&&y<350&&y+size.h>250)?80:0;
+   // Prefer both entrances within the first small scroll where there is
+   // room, even if a landmark was founded near the lower edge.
+   const belowLaunch=Math.max(0,plan.top+(y+size.h)*plan.scale-innerHeight-24);
    const covers=city.filter(([u,v])=>u>x-16&&u<x+size.w+16&&v>y-8&&v<y+size.h+13).length;
-   options.push({item,score:covers*120+Math.hypot((x+size.w/2-ax)*plan.scale,yy)});
+   options.push({item,score:belowLaunch*12+engineOverlap+covers*120+Math.hypot((x+size.w/2-ax)*plan.scale,yy)});
   }
   const fallback={f,x:gutter,y:Math.max(ay+25*d,...occupied.map(o=>o.y+o.h+16)),...size,scale:plan.scale};
   occupied.push(options.sort((a,b)=>a.score-b.score)[0]?.item??fallback);
@@ -127,7 +195,7 @@ function rectFor({x,y,w,h}){
 function updateExhibitions(){
  const visible=exhibitionFacilities();
  for(const slot of terminalsLayout(visible)){
-  const {f}=slot,id=f.exhibit.id,spec=panelSpecs[id],stage=f.exhibit.built;
+  const {f}=slot,id=f.exhibit.id,spec=panelSpecs[id],stage=installedStage(id);
   const [x,y,w,h]=rectFor(slot),[ax,ay]=project(f.x,f.y);
   if(!terminals.has(id)){
    const group=document.createElementNS(ns,'g');
@@ -140,11 +208,15 @@ function updateExhibitions(){
    // and hit-testing mismatch; the casing and rail remain in the scene.
    const station=document.createElement('div');
    station.className='station';station.dataset.exhibit=id;
+   station.hidden=true;group.style.visibility='hidden';
    stationLayer.append(station);
    entranceLayer.append(group);group.append(mount,casing);
    terminals.set(id,{group,mount,casing,station,stage:0});
   }
   const t=terminals.get(id);t.slot=slot;
+  const identity=id==='foundation';
+  t.group.style.visibility=stage>0?'visible':'hidden';
+  t.station.hidden=stage===0;
   const plug=Math.max(x+18,Math.min(x+w-18,ax));
   // These enclosed approaches are the first delivered exhibit unit, not an always-on UI overlay.
   const join=y>ay?y:y+h,cableY=join+(y>ay?-11:11);
@@ -155,16 +227,16 @@ function updateExhibitions(){
   for(const [k,v] of Object.entries({left:x*plan.scale,top:plan.top+y*plan.scale,width:w*plan.scale,height:h*plan.scale}))t.station.style[k]=v+'px';
   t.station.querySelector('.terminal')?.classList.toggle('compact',plan.scale<.67);
   if(stage!==t.stage){
-   const el=document.createElement(stage>=f.exhibit.need?'a':'div');
+   const el=document.createElement(!identity&&stage>=f.exhibit.need?'a':'div');
    el.className='terminal'+(plan.scale<.67?' compact':'');el.dataset.project=id;el.dataset.stage=stage;
-   if(stage>=f.exhibit.need){
+   if(!identity&&stage>=f.exhibit.need){
     el.href=spec.href;el.setAttribute('aria-label',`Enter ${spec.name}`);
     if(!ready.has(id)){ready.add(id);status.textContent=`${spec.name} entrance is ready.`;}
    }
-   const icon=`<svg class="sigil" viewBox="0 0 30 30" aria-hidden="true"><path d="${spec.icon}" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>`;
-   el.innerHTML=`<span class="territory">${spec.tag}</span>${icon}<strong>${stage>=2?spec.name:'Under construction'}</strong><small>${stage>=3?spec.note:'Pioneers and district crews at work'}</small>`;
+   const icon=identity?'':`<svg class="sigil" viewBox="0 0 30 30" aria-hidden="true"><path d="${spec.icon}" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>`;
+   el.innerHTML=`${stage>=3||!identity?`<span class="territory">${spec.tag}</span>`:''}${icon}<strong data-lettering>${stage>=2?spec.name:''}</strong>${stage>=3&&!identity?`<small>${spec.note}</small>`:''}`;
    const children=[el];
-   if(stage>=f.exhibit.need){
+   if(!identity&&stage>=f.exhibit.need){
     const button=document.createElement('button');
     button.type='button';button.className='service';
     button.setAttribute('aria-label',`Run a maintenance drill in ${spec.name}`);
@@ -205,7 +277,7 @@ function updateWorld(){
   readTo=world.events.length;lastPrune=world.tick;
  }
  drawRoads();
- if(geometryDirty){scenery.innerHTML=renderBlueprints(world,project,14,{omitEngine:true});}
+ if(geometryDirty){scenery.innerHTML=renderBlueprints(world,project,14,{omitEngine:true,installed});}
  if(geometryDirty||layoutDirty){updateExhibitions();adjustCanvas();}
  geometryDirty=layoutDirty=false;
 }
@@ -213,12 +285,14 @@ function drawWorkers(now){
  const still=reduced.matches;
  const seen=new Set();
  for(const a of world.agents){
-  if(a.home>=world.visibleLimit)continue;
+  const job=assembly.working.get(a.id);
+  if(a.home>=world.visibleLimit&&!job)continue;
   if(world.visibleLimit===1&&actualFirstFrame){
    const angle=a.id*Math.PI*2/12;
    a.x=Math.cos(angle)*world.orbitRadius;a.y=Math.sin(angle)*world.orbitRadius;
   }
-  const [x,y]=project(a.x,a.y);
+  const pose=job?assemblyPose(job,now):null;
+  const [x,y]=pose?[pose.x,pose.y]:project(a.x,a.y);
   let worker=workers.get(a.id);
   if(!worker){
    const g=document.createElementNS(ns,'g');
@@ -232,28 +306,47 @@ function drawWorkers(now){
    g.setAttribute('fill',ink);
    worker={g,core,glow,x,y};workers.set(a.id,worker);
   }
-  const factor=still||actualFirstFrame?1:.52;
+  const factor=still||actualFirstFrame||job?1:.52;
   worker.x+=(x-worker.x)*factor;worker.y+=(y-worker.y)*factor;
   worker.g.setAttribute('transform',`translate(${points(worker.x)} ${points(worker.y)})`);
-  worker.core.setAttribute('r',a.cargo||a.outputCargo?'4.2':a.home===0?'2.8':'2.2');
+  if(job)worker.g.dataset.activity=job.type;else delete worker.g.dataset.activity;
+  worker.core.setAttribute('r',job?(plan.scale<.67?'6.8':'5'):a.cargo||a.outputCargo?(plan.scale<.67?'6':'4.2'):a.home===0?(plan.scale<.67?'4.2':'2.8'):'2.8');
   seen.add(a.id);
+  if(job){
+   let mark=workMarks.get(a.id);
+   if(!mark){
+    const g=document.createElementNS(ns,'g');
+    g.innerHTML='<g class="install-part"></g><path class="install-outline" fill="none" stroke="#f2bc86" stroke-width="1.5" stroke-dasharray="3 4"/><path class="install-tool" fill="none" stroke="#fff4c2" stroke-width="1.8"/>';
+    guides.append(g);mark={g,part:g.firstElementChild,site:g.children[1],tool:g.lastElementChild,job:null};workMarks.set(a.id,mark);
+   }
+   if(mark.job!==job){
+    mark.job=job;mark.part.replaceChildren();
+    const f=world.facilities[job.facility];
+    if(job.type==='build')mark.part.innerHTML=renderBlueprints({facilities:[f],visibleLimit:f.id+1},project,14,{omitEngine:true,installed:new Map([[f.id,new Set(job.events.map(e=>e.unit))]])});
+    if(job.type==='exhibit-build'&&job.events[0].unit===1){
+     const shell=terminals.get(f.exhibit.id)?.casing;
+     if(shell)mark.part.append(shell.cloneNode(true));
+    }
+   }
+   const [tx,ty]=job.target, size=job.type==='exhibit-build'?14:9;
+   const carry=pose.contact?1:.32+.68*(pose.progress/.59);
+   mark.part.setAttribute('transform',`translate(${pose.contact?tx:x} ${pose.contact?ty:y}) scale(${carry}) translate(${-tx} ${-ty})`);
+   mark.part.setAttribute('opacity',pose.contact?'.92':'.76');
+   mark.site.setAttribute('d',`M${tx-size} ${ty}l${size} -${size/2} ${size} ${size/2} -${size} ${size/2}Z`);
+   mark.site.setAttribute('opacity',pose.contact?'.8':'.35');
+   mark.tool.setAttribute('d',pose.contact?`M${x} ${y}L${tx} ${ty}m-4 0h8m-4 -4v8`:`M${x-4} ${y+4}h8v7h-8Z`);
+   if(job.type==='exhibit-build'&&job.events[0].unit===2&&pose.contact){
+    const id=world.facilities[job.facility].exhibit.id,t=terminals.get(id);
+    const line=t?.station.querySelector('[data-lettering]');
+    if(line&&t.stage===1){
+     const name=panelSpecs[id].name;
+     line.textContent=name.slice(0,Math.ceil(name.length*(pose.progress-.59)/.41));
+    }
+   }
+  }
  }
  for(const [id,w] of workers){w.g.style.display=seen.has(id)?'':'none';}
- if(!still)for(const [id,s] of sparks){
-  const age=now-s.time,f=world.facilities[id];
-  if(age>480){s.node?.remove();sparks.delete(id);continue}
-  if(!s.node){
-   s.node=document.createElementNS(ns,'circle');
-   const [x,y]=project(f.x,f.y);
-   for(const [k,v] of Object.entries({cx:x,cy:y,fill:'none',stroke:s.kind==='repair'?'#edf2b6':s.project==='pod'?'#f2bb86':'#a6e4da','stroke-width':1.5}))s.node.setAttribute(k,v);
-   s.node.dataset.effect=s.kind;workerLayer.append(s.node);
-  }
-  s.node.setAttribute('r',5+age/23);
-  s.node.setAttribute('opacity',Math.max(0,1-age/480));
- }
- // Dropped repair rings never accumulate, including under reduced motion.
- if(still)for(const s of sparks.values())s.node?.remove();
- if(still)sparks.clear();
+ for(const [id,m] of workMarks)if(!assembly.working.has(id)){m.g.remove();workMarks.delete(id);}
  actualFirstFrame=false;
 }
 function frame(now){
@@ -268,6 +361,8 @@ function frame(now){
  const start=performance.now();
  for(let steps=0;available>=1&&steps<7&&performance.now()-start<5;steps++,available--)world.step();
  if(readTo!==world.events.length)updateWorld();
+ assembly.advance(now);
+ if(geometryDirty||layoutDirty)updateWorld();
  drawWorkers(now);
  requestAnimationFrame(frame);
 }
