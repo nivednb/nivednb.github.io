@@ -11,10 +11,13 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const capacity=(f,env)=>env.capacity?.[f.id]??env.capacityByType?.[f.type]??({storage:3,relay:3}[f.type]??0);
 export function evaluateDevelopment({facilities,node,goal,environment={}}){
  const env={reach:9,blocked:[],...environment}; const family=FAMILIES[goal]; if(!family)throw Error(`Unknown goal ${goal}`);
+ // The family capacity is what a new facility supplies, not what it
+ // consumes. This matches the service network's one slot per consumer.
+ const requirementLoad=1;
  const valid=facilities.filter(f=>f.operational!==false); const links=[]; const needs=[];
  for(const requirement of family.requires){
-  const candidates=valid.filter(f=>f.type===requirement&&distance(f,node)<=env.reach).map(f=>({f,dist:distance(f,node),capacity:capacity(f,env),used:f.used??0})).filter(x=>x.used+family.capacity<=x.capacity).sort((a,b)=>a.dist-b.dist||a.f.id-b.f.id);
-  if(candidates.length){const a=candidates[0];links.push({requirement,id:a.f.id,distance:+a.dist.toFixed(2),used:a.used,capacity:a.capacity,demand:family.capacity,shared:a.f.territory!==undefined&&a.f.territory!==node.territory});}
+  const candidates=valid.filter(f=>f.type===requirement&&(distance(f,node)<=env.reach||env.connected?.(f,node))).map(f=>({f,dist:distance(f,node),capacity:capacity(f,env),used:f.used??0})).filter(x=>x.used+requirementLoad<=x.capacity).sort((a,b)=>a.dist-b.dist||a.f.id-b.f.id);
+  if(candidates.length){const a=candidates[0];links.push({requirement,id:a.f.id,distance:+a.dist.toFixed(2),used:a.used,capacity:a.capacity,demand:requirementLoad,shared:a.f.territory!==undefined&&a.f.territory!==node.territory});}
   else needs.push(requirement);
  }
  const type=needs[0]??ROLE_TYPE[goal];

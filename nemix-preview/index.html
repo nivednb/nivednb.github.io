@@ -1,29 +1,43 @@
-<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nemix / Living Mind</title><style> *{box-sizing:border-box}body{margin:0;background:#09151c;color:#d5e8e7;font:15px system-ui}header{position:fixed;z-index:2;top:0;left:0;right:0;padding:20px 5%;display:flex;justify-content:space-between;background:linear-gradient(#09151c,transparent);letter-spacing:.2em;font-size:12px}svg{display:block;width:100%;height:auto}main{max-width:1440px;margin:auto} @media(max-width:600px){header{font-size:9px;padding:12px}}</style><header><b>NEMIX / N.ENGINE</b><span id="status"></span></header><main><svg viewBox="0 0 1000 1100" xmlns="http://www.w3.org/2000/svg"></svg></main><script type="module">
-import {SCENE_WIDTH,viewportPlan,sceneHeight} from "./viewport.mjs"; import {renderBlueprints} from './blueprint-renderer.mjs'; import {Civilization} from "./simulation.mjs"; import {applyScroll,stepsForFrame} from "./pacing.mjs";
-const c=new Civilization(28); Object.assign(c,{physicalPlacement:true,yukaMovement:true,pageLayout:true,developmentalBlueprints:true,adaptiveBlueprints:true,serviceMode:true,serviceAnnexes:true,generalizedExpansions:true,independentMachinery:true,productFlow:true,laborProduction:true,visibleLimit:1,expansionLimit:1}); // Keep all reserved footprints and routes inside the fixed scroll canvas.
-c.placementAllowed=b=>[b.left,b.right].every(x=>[b.top,b.bottom].every(y=>{const u=500+(x-y)*14,v=310+(x+y)*8;return u>=65&&u<=935&&v>=180&&v<=3300;}));
-let lastStep=performance.now();
-const svg=document.querySelector('svg');
-const main=document.querySelector('main');
-let view, paintedBottom=0, renderedHeight=0, paintedLimit=0, dirty=true;
-function resizeScene(){
-  view=viewportPlan(main.clientWidth,innerHeight);
-  main.style.paddingTop=view.top+'px';
-  dirty=true;
-}
-window.addEventListener('resize',resizeScene);
-resizeScene();const project=(x,y)=>[500+(x-y)*14,310+(x+y)*8];let P=[];const C={engine:'#b6f2dc',storage:'#78a8b0',manufacturing:'#d5aa70',relay:'#9aaad9',research:'#a3e2cb'};function block(x,y,w,d,h,c){return `<path d="M${x-w},${y-h}l${w},${-d} ${w},${d} ${-w},${d}z" fill="${c}"/><path d="M${x-w},${y-h}l${w},${d}v${h}l${-w},${-d}z" fill="#19343d" stroke="#50737a"/><path d="M${x},${y-h+d}l${w},${-d}v${h}l${-w},${d}z" fill="#254851" stroke="#50737a"/>`};function draw(now=performance.now()){
-requestAnimationFrame(draw);
-applyScroll(c,scrollY/view.travel);
-if(now-lastStep>=80){for(let k=0;k<stepsForFrame(c);k++)c.step();lastStep=now;dirty=true;}
-if(!dirty&&paintedLimit===c.visibleLimit)return;
-dirty=false;paintedLimit=c.visibleLimit;
-let s={tick:c.tick,f:c.facilities,a:c.agents.map(a=>({...a,target:a.task?.target??a.home}))};P=s.f.map(f=>project(f.x,f.y));let o=`<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M0 0H40V40" fill="none" stroke="#16313a"/></pattern></defs><rect data-grid width="100%" height="100%" fill="url(#grid)" opacity=".5"/><g data-city><text x="60" y="100" fill="#a3e2cb" font-size="18" letter-spacing="5">01 / GENESIS</text>`;for(const e of c.events.filter(e=>e.type==='physical-placement')){const from=s.f[e.parent],to=s.f[e.facility];if(!from||!to||to.id>=c.visibleLimit||from.id>=c.visibleLimit||!to.built)continue;const points=[{x:from.x,y:from.y},...e.route,{x:to.x,y:to.y}].map(p=>project(p.x,p.y));const d=points.map((p,i)=>`${i?'L':'M'}${p[0]} ${p[1]}`).join(' ');o+=`<path d="${d}" stroke="#274751" stroke-width="9" fill="none"/><path d="${d}" stroke="#79c4b7" stroke-width="2" stroke-dasharray="4 7" fill="none"/>`;}o+=renderBlueprints(c,project,14);for(const f of s.f){if(f.id>=c.visibleLimit||(f.id!==0&&!f.built))continue;const [x,y]=P[f.id];if(f.exhibit?.id!=='mind')o+=`<text x="${x}" y="${y+40}" text-anchor="middle" fill="#b9d5d5" font-size="16">${f.type.toUpperCase()} / ${f.id}</text>`;}for(const f of s.f){if(f.id>=c.visibleLimit||f.exhibit?.id!=="mind")continue;const events=c.events.filter(e=>e.type==='exhibit-build'&&e.facility===f.id&&e.exhibit==='mind');if(!events.length)continue;const [ex,ey]=P[f.id];const heading=events.some(e=>e.unit===2),description=events.some(e=>e.unit===3);o+=`<path d="M${ex-110} ${ey+20} Q${ex} ${ey-80} ${ex+110} ${ey+20}" fill="none" stroke="#88c9b3" stroke-width="5"/><path d="M${ex-110} ${ey+20} L${ex-110} ${ey+58} M${ex+110} ${ey+20} L${ex+110} ${ey+58}" stroke="#88c9b3" stroke-width="4"/><path d="M${ex-120} ${ey+58} L${ex+120} ${ey+58}" stroke="#badccb" stroke-width="5"/>`;if(heading)o+=`<text x="${ex}" y="${ey+39}" text-anchor="middle" fill="#effbf2" font-size="17">Living Mind</text>`;if(description)o+=`<text x="${ex}" y="${ey+79}" text-anchor="middle" fill="#b9d5c8" font-size="11">Research territory · content pending</text>`;}for(let a of s.a){if(a.home>=c.visibleLimit||a.target>=c.visibleLimit)continue;let [x,y]=project(a.x,a.y);o+=`<circle cx="${x}" cy="${y}" r="${a.cargo?6:4}" fill="${a.home===0?'#ffd69a':'#8cf3d5'}"/>`;}svg.innerHTML=o+'</g>';
-const city=svg.querySelector('[data-city]').getBBox();
-paintedBottom=Math.max(paintedBottom,city.y+city.height);
-const nextHeight=sceneHeight(paintedBottom,view);
-if(nextHeight!==renderedHeight){
-  svg.setAttribute('viewBox',`0 0 ${SCENE_WIDTH} ${nextHeight}`);
-  renderedHeight=nextHeight;
-}
-statusEl.textContent=`${s.f.length} TERRITORIES / ${s.tick}`}const statusEl=document.querySelector('#status');draw();</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Nived NB’s personal world. Scroll to build the paths to Living Mind and MyPod.">
+  <title>Nemix · Nived NB</title>
+  <link rel="stylesheet" href="./world.css">
+  <script type="module" src="./experience.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a href="/" class="signature">Nived NB</a>
+    <div class="wordmark">NEMIX <span>／</span> N.ENGINE</div>
+  </header>
+  <main>
+    <h1 class="sr-only">Nemix, a living technological civilization</h1>
+    <div class="genesis-copy" aria-hidden="true">
+      <span class="overline">01 / GENESIS</span>
+      <p>N.Engine</p>
+      <span id="scroll-cue">Scroll to set the pioneers in motion <i>↓</i></span>
+    </div>
+    <svg id="city" viewBox="0 0 1000 950" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Nemix city and its project entrances">
+      <defs>
+        <radialGradient id="aura">
+          <stop stop-color="#533e66" stop-opacity=".30"/><stop offset="1" stop-color="#251b36" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <g id="scenery" aria-hidden="true"></g>
+      <g id="genesis" aria-hidden="true">
+        <ellipse cx="500" cy="301" rx="184" ry="124" fill="url(#aura)"/>
+        <ellipse cx="500" cy="310" rx="108" ry="63" class="orbital-rail"/>
+        <ellipse cx="500" cy="310" rx="95" ry="54" class="orbital-rail inner"/>
+        <image href="./lotus-emblem.svg" x="426" y="214" width="148" height="148"/>
+      </g>
+      <g id="workers" aria-hidden="true"></g>
+      <g id="entrances"></g>
+    </svg>
+    <p id="build-status" class="sr-only" aria-live="polite"></p>
+    <noscript><p class="fallback">Explore <a href="/living-mind-tour-preview/">Living Mind</a> or <a href="/MyPod/">MyPod</a>.</p></noscript>
+  </main>
+</body>
+</html>
