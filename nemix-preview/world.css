@@ -47,19 +47,25 @@ a.terminal:hover,a.terminal:focus-visible{outline:2px solid var(--t);outline-off
   pointer-events:auto;
 }
 .station .terminal{min-height:0;flex:1}
-.service {
-  width:100%;height:44px;flex-shrink:0;
-  color:#d5c9b8;background:#181721;border:1px solid #474154;
-  text-align:left;padding:0 10px;font:600 10px/1 system-ui;cursor:pointer;
+/* Phone gates are mounted signs, not cards; the tablet keeps its project copy. */
+.entry-arrow{position:absolute;right:11px;bottom:8px;color:var(--t);width:12px;height:12px}
+@media(min-width:511px) and (max-width:760px){
+ .terminal{padding:7px 9px}
+ .terminal .territory{font-size:8px;margin-bottom:3px}
+ .terminal strong{font-size:18px}
+ .terminal small{font-size:9.5px;max-width:calc(100% - 13px)}
+ .terminal .sigil{width:20px;height:20px;right:8px;top:8px}
 }
-.service:hover,.service:focus-visible{background:#282536;outline:2px solid #efe1bb;outline-offset:-3px}
-.service[data-service=requested],.service[data-service=repairing]{color:#eec48b}
-.service[data-service=restored]{color:#ace9d6}
-.terminal.compact{padding:7px 8px}
-.terminal.compact .territory{font-size:7.25px;letter-spacing:.13em;margin-bottom:4px;padding-right:4px}
-.terminal.compact strong{font-size:17px}
-.terminal.compact small{font-size:9.5px;line-height:1.22}
-.terminal.compact .sigil{width:16px;height:16px;right:6px;top:17px;opacity:.72}
+@media(max-width:510px){
+ .station .terminal{position:relative;display:flex;align-items:center;padding:0 9px;min-height:44px;background:linear-gradient(112deg,var(--panel),#10111a 76%)}
+ .station .terminal strong{font-size:14px;letter-spacing:-.035em;padding-right:11px;white-space:nowrap}
+ .station .terminal .territory,.station .terminal small,.station .terminal .sigil{display:none}
+ .entry-arrow{right:7px;bottom:auto;top:50%;transform:translateY(-50%);width:9px;height:9px}
+ .station[data-exhibit=foundation] .terminal{min-height:0}
+}
+[data-renewal=dismantling] .install-outline,[data-renewal=vacant] .install-outline{stroke:#f6bf8c}
+[data-renewal=rebuilding] .install-outline{stroke:#b7f4de}
+[data-route][data-edge] .road-trace{stroke-opacity:.72}
 .roadbed{transition:stroke-dashoffset .10s linear,stroke .18s ease}
 .bedlight{transition:opacity .20s ease}
 @media(prefers-reduced-motion:reduce){.roadbed,.bedlight{transition:none}}
@@ -69,3 +75,5 @@ a.terminal:hover,a.terminal:focus-visible{outline:2px solid var(--t);outline-off
 .station[data-exhibit=foundation] strong{font-size:clamp(15px,3vw,20px)}
 .station[data-exhibit=foundation] .territory{font-size:8px;margin-bottom:1px}
 .install-tool{vector-effect:non-scaling-stroke}
+
+.has-construction .genesis-copy{text-shadow:0 1px 5px #090911,0 0 15px #090911}

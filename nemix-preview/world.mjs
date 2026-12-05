@@ -1,3 +1,4 @@
+import {extendDistrict} from './edge-districts.mjs';
 import {Civilization} from './simulation.mjs?rev=crew1';
 
 export const project=(x,y)=>[500+(x-y)*14,310+(x+y)*8];
@@ -8,5 +9,7 @@ c.placementAllowed=b=>[b.left,b.right].every(x=>[b.top,b.bottom].every(y=>{const
   const path=c.path(a.id,b.id);
   return path.length>0&&path.length<=3&&path.every(id=>c.operational(c.facilities[id]));
  }};
+ const expand=c.expand.bind(c);
+ c.expand=(f,type)=>{if(!extendDistrict(c,f,type))expand(f,type);};
  return c;
 }

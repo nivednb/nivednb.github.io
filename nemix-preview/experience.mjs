@@ -1,9 +1,10 @@
-import {createWorld,project} from './world.mjs?rev=crew1';
+import {createWorld,project} from './world.mjs?rev=renewal1';
 import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
 import {applyScroll} from './pacing.mjs?rev=crew1';
-import {createAssembly,assemblyPose} from './assembly.mjs?rev=frontier2';
+import {createAssembly,assemblyPose} from './assembly.mjs?rev=renewal1';
 import {constructionParts} from './architecture.mjs';
-import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs';
+import {SCENE_WIDTH,viewportPlan,sceneHeight,entranceMetrics} from './viewport.mjs?rev=renewal1';
+import {createRenewal,servicePhase} from './renewal.mjs';
 
 import {routeGeometry} from './route-work.mjs';
 
@@ -24,6 +25,8 @@ const chapter=document.querySelector('.genesis-copy .overline');
 
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const world=createWorld();
+const renewal=createRenewal(), takingApart=new Map();
+let renewed=0,lastRenewed=-1,sceneTop=0,renderedTop=0;
 const ns='http://www.w3.org/2000/svg';
 const panelSpecs={
  foundation:{name:'Nived NB',tag:'Owner’s workshop',note:'A living portfolio',color:'#e4c0a3'},
@@ -31,7 +34,7 @@ const panelSpecs={
  pod:{name:'MyPod',tag:'02 / Sound workshop',note:'An offline music player',href:'/MyPod/',color:'#f2bb86',icon:'M3 14v4m4-8v12m4-16v20m4-17v14m4-20v26m4-21v16m4-12v8'}
 };
 const points=n=>Number(n.toFixed(2));
-const routes=new Map(),roadNodes=new Map(),terminals=new Map(),workers=new Map(),serviceRequests=new Map(),workMarks=new Map();
+const routes=new Map(),roadNodes=new Map(),terminals=new Map(),workers=new Map(),workMarks=new Map();
 const installed=new Map(), exhibitUnits=new Map(), commissioned=new Set();
 const laidRoads=new Set(), scheduledRoads=new Set(), visibleRoads=new Map();
 const changedFacilities=new Set(),facilityDrawings=new Map();
@@ -47,7 +50,9 @@ function viewport(){
  const width=main.clientWidth;
  if(!width)return;
  plan=viewportPlan(width,innerHeight);
- main.style.paddingTop=plan.top+'px';
+ const start=Math.min(100,(16-plan.top)/plan.scale);
+ world.pageFrame={start,end:Math.min(1860,Math.max(930,(plan.minHeight-plan.top-28)/plan.scale)),project,attempted:world.pageFrame?.attempted??new Set()};
+ main.style.paddingTop=Math.max(0,plan.top+sceneTop*plan.scale)+'px';
  const center=plan.top+310*plan.scale;
  main.style.setProperty('--caption-top',Math.round(Math.max(66,center-(width<600?170:114)))+'px');
  const emblemScale=Math.max(1,Math.min(1.63,.65/plan.scale));
@@ -97,7 +102,7 @@ const assembly=createAssembly({
    // Work on the actual mounted panel, not at an unrelated model origin.
    return [slot.x+slot.w*(job.events[0].unit===1?.18:.85),slot.y+slot.h*(job.events[0].unit===3?.72:.28)];
   }
-  if(job.type==='build'){
+  if(job.type==='build'||job.type==='renewal'){
    const units=new Set(job.events.map(e=>e.unit));
    const parts=constructionParts(f).filter(p=>units.has(p.unit));
    if(parts.length){
@@ -108,6 +113,13 @@ const assembly=createAssembly({
   return project(f.x,f.y);
  },
  settle:job=>{
+  if(job.type==='renewal'){
+   takingApart.delete(job.facility);
+   changedFacilities.add(job.facility);
+   geometryDirty=true;
+   if(renewal.settle(job,world.tick))renewed++;
+   return;
+  }
   if(job.type==='road'){
    laidRoads.add(job.facility);
    visibleRoads.set(job.facility,1);
@@ -135,18 +147,16 @@ function applyEvent(e){
   if(e.type==='exhibit-build'&&!commissioned.has(e.exhibit)){
    commissioned.add(e.exhibit);layoutDirty=true;
   }
-  assembly.enqueue(e);
-  if(e.type==='repair'&&serviceRequests.has(f.id)){
-   const service=serviceRequests.get(f.id);
-   service.button.dataset.service=f.hp>=95?'restored':'repairing';
-   service.button.textContent=f.hp>=95?'Restored · Test again':'Repair in progress';
-   if(f.hp>=95){
-    service.button.setAttribute('aria-disabled','false');
-    serviceRequests.delete(f.id);
-    status.textContent=`${service.name} restored by a ${world.agents[e.agent]?.home===0?'founder':'district worker'}.`;
-   }
+  let cycle=null;
+  if(e.type==='repair'&&ready.size===2&&!reduced.matches&&f.id<world.visibleLimit&&
+     installed.get(f.id)?.size>=f.need&&!f.exhibit){
+   // Refresh a visible exterior module, never a road, portal or district core.
+   const units=installed.get(f.id);
+   const part=constructionParts(f).filter(p=>units.has(p.unit)&&p.unit>1&&p.z>=.12
+     &&p.kind!=='foundation'&&p.kind!=='core').sort((a,b)=>b.z+b.h-a.z-a.h)[0];
+   if(part)cycle=renewal.accept(e,f,part.unit);
   }
-
+  assembly.enqueue(cycle??e);
  }
 }
 function scheduleRoads(){
@@ -159,7 +169,7 @@ function scheduleRoads(){
   assembly.enqueue({type:'road',agent:e.firstBuilder,facility:e.facility,parent:e.parent,source:e,geometry});
   const g=document.createElementNS(ns,'g');
   const ink=to.project==='pod'?'#dca274':'#78bfb9';
-  g.dataset.route=e.facility;g.dataset.builder=e.firstBuilder;g.style.visibility='hidden';
+  g.dataset.route=e.facility;g.dataset.builder=e.firstBuilder;if(e.edge)g.dataset.edge=e.edge;g.style.visibility='hidden';
   const lines=[
    [ 'road-halo', 19, ink, .12 ],
    [ 'road-bed', 10, '#29242d', 1 ],
@@ -171,7 +181,7 @@ function scheduleRoads(){
    g.append(path);
   }
   roads.append(g);
-  roadNodes.set(e.facility,{g,laid:-1,bottom:Math.max(...coords.map(p=>p[1]))+10});
+  roadNodes.set(e.facility,{g,laid:-1,bottom:Math.max(...coords.map(p=>p[1]))+10,top:Math.min(...coords.map(p=>p[1]))-10});
  }
 }
 function drawRoads(){
@@ -180,7 +190,7 @@ function drawRoads(){
   const road=roadNodes.get(id);
   const progress=Math.round(p*180)/180;
   if(!road||progress===road.laid||progress===0)continue;
-  if(road.laid<0){road.g.style.visibility='';if(road.bottom>sceneBottom){sceneBottom=road.bottom;expanded=true;}}
+  if(road.laid<0){road.g.style.visibility='';if(road.bottom>sceneBottom){sceneBottom=road.bottom;expanded=true;}if(road.top<sceneTop){sceneTop=road.top;expanded=true;}}
   road.laid=progress;
   for(const path of road.g.children)path.setAttribute('stroke-dashoffset',1-progress);
   if(progress===1){road.g.dataset.laid='true';visibleRoads.delete(id);}
@@ -198,25 +208,26 @@ function updateNarrative(){
   narrative.textContent=phase==='open'?'The entrances are open. Crews keep the city running.':phase==='building'?'The pioneers are laying roads and building the entrances.':'The pioneers are tracing the first roads.';
   displayedPhase=phase;
  }
- if(laidRoads.size!==displayedRouteCount){
+ if(laidRoads.size!==displayedRouteCount||renewed!==lastRenewed){
   counter.textContent=laidRoads.size?(`${String(laidRoads.size).padStart(2,'0')} ROUTES LAID`):'FRONTIER UNLOCKED';
-  displayedRouteCount=laidRoads.size;
+  if(renewed)counter.textContent+=` · ${renewed} MODULE${renewed===1?'':'S'} RENEWED`;
+  displayedRouteCount=laidRoads.size;lastRenewed=renewed;
  }
 }
 function exhibitionFacilities(){
  return world.facilities.filter(f=>f.id<world.visibleLimit&&panelSpecs[f.exhibit?.id]&&commissioned.has(f.exhibit.id));
 }
 function terminalsLayout(facilities){
- const narrow=plan.scale<.67;
- const stationSize={w:(narrow?148:222)/plan.scale,h:(narrow?125:131)/plan.scale};
- const nameSize={w:(narrow?120:174)/plan.scale,h:(narrow?51:62)/plan.scale};
+ const metrics=entranceMetrics(main.clientWidth);
+ const stationSize={w:metrics.project.w/plan.scale,h:metrics.project.h/plan.scale};
+ const nameSize={w:metrics.identity.w/plan.scale,h:metrics.identity.h/plan.scale};
  const gutter=30,d=1/plan.scale;
  const occupied=[];
  const fit=slot=>occupied.every(o=>slot.x>=o.x+o.w+12||slot.x+slot.w+12<=o.x||slot.y>=o.y+o.h+14||slot.y+slot.h+14<=o.y);
  // Existing installed terminals keep their placement until the viewport resizes.
  for(const f of facilities){
   const prior=terminals.get(f.exhibit.id)?.slot;
-  if(prior?.scale===plan.scale)occupied.push(prior);
+  if(prior?.scale===plan.scale&&prior?.height===innerHeight)occupied.push(prior);
  }
  for(const f of facilities){
   if(occupied.some(o=>o.f.id===f.id))continue;
@@ -228,7 +239,7 @@ function terminalsLayout(facilities){
   for(const yy of (identity?[-90,-132,34,72,110]:[26,67,-105,106,-153,-208,155,201]))for(const xx of [0,-1,1]){
    const x=Math.max(gutter,Math.min(SCENE_WIDTH-gutter-size.w,ax-size.w/2+xx*(size.w*.61+8*d)));
    const y=Math.max(138,ay+yy*d);
-   const item={f,x,y,...size,scale:plan.scale};
+   const item={f,x,y,...size,scale:plan.scale,height:innerHeight};
    if(!fit(item))continue;
    const engineOverlap=(x<570&&x+size.w>430&&y<350&&y+size.h>250)?80:0;
    // Prefer both entrances within the first small scroll where there is
@@ -237,7 +248,7 @@ function terminalsLayout(facilities){
    const covers=city.filter(([u,v])=>u>x-16&&u<x+size.w+16&&v>y-8&&v<y+size.h+13).length;
    options.push({item,score:belowLaunch*12+engineOverlap+covers*120+Math.hypot((x+size.w/2-ax)*plan.scale,yy)});
   }
-  const fallback={f,x:gutter,y:Math.max(ay+25*d,...occupied.map(o=>o.y+o.h+16)),...size,scale:plan.scale};
+  const fallback={f,x:gutter,y:Math.max(ay+25*d,...occupied.map(o=>o.y+o.h+16)),...size,scale:plan.scale,height:innerHeight};
   occupied.push(options.sort((a,b)=>a.score-b.score)[0]?.item??fallback);
  }
  return occupied;
@@ -278,35 +289,18 @@ function updateExhibitions(){
   t.mount.setAttribute('stroke-opacity','.62');
   t.casing.setAttribute('d',`M${x-8} ${y+13}l8 -13h${w}l14 -9v${h+9}l-14 10H${x-8}Z`);
   for(const [k,v] of Object.entries({left:x*plan.scale,top:plan.top+y*plan.scale,width:w*plan.scale,height:h*plan.scale}))t.station.style[k]=v+'px';
-  t.station.querySelector('.terminal')?.classList.toggle('compact',plan.scale<.67);
+
   if(stage!==t.stage){
    const el=document.createElement(!identity&&stage>=f.exhibit.need?'a':'div');
-   el.className='terminal'+(plan.scale<.67?' compact':'');el.dataset.project=id;el.dataset.stage=stage;
+   el.className='terminal';el.dataset.project=id;el.dataset.stage=stage;
    if(!identity&&stage>=f.exhibit.need){
     el.href=spec.href;el.setAttribute('aria-label',`Enter ${spec.name}`);
     if(!ready.has(id)){ready.add(id);status.textContent=`${spec.name} entrance is ready.`;}
    }
    const icon=identity?'':`<svg class="sigil" viewBox="0 0 30 30" aria-hidden="true"><path d="${spec.icon}" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>`;
    el.innerHTML=`${stage>=3||!identity?`<span class="territory">${spec.tag}</span>`:''}${icon}<strong data-lettering>${stage>=2?spec.name:''}</strong>${stage>=3&&!identity?`<small>${spec.note}</small>`:''}`;
-   const children=[el];
-   if(!identity&&stage>=f.exhibit.need){
-    const button=document.createElement('button');
-    button.type='button';button.className='service';
-    button.setAttribute('aria-label',`Run a maintenance drill in ${spec.name}`);
-    button.setAttribute('aria-disabled','false');
-    button.textContent='Run maintenance drill';
-    button.addEventListener('click',()=>{
-     if(serviceRequests.has(f.id))return;
-     serviceRequests.set(f.id,{name:spec.name,button});
-     world.damage(f.id);
-     button.dataset.service='requested';
-     button.setAttribute('aria-disabled','true');
-     button.textContent='Service requested';
-     status.textContent=`${spec.name} maintenance requested. Watch the workers restore it.`;
-    });
-    children.push(button);
-   }
-   t.station.replaceChildren(...children);
+   if(el.tagName==='A')el.insertAdjacentHTML('beforeend','<svg class="entry-arrow" aria-hidden="true" viewBox="0 0 12 12"><path d="M2 10L10 2M4 2h6v6" fill="none" stroke="currentColor" stroke-width="1.35"/></svg>');
+   t.station.replaceChildren(el);
    t.stage=stage;
   }
  }
@@ -315,11 +309,16 @@ function adjustCanvas(){
  const bounds=entranceLayer.getBBox();
  const land=scenery.getBBox(),emblem=genesis.getBBox();
  sceneBottom=Math.max(sceneBottom,bounds.y+bounds.height,land.y+land.height,emblem.y+emblem.height);
+ if(land.y<0)sceneTop=Math.min(sceneTop,land.y-18);
  resizeScene();
 }
 function resizeScene(){
- const h=sceneHeight(sceneBottom,plan);
- if(h!==renderedHeight){svg.setAttribute('viewBox',`0 0 ${SCENE_WIDTH} ${h}`);renderedHeight=h;}
+ const top=Math.max(-Math.floor(plan.top/plan.scale),Math.floor(sceneTop));
+ const h=sceneHeight(sceneBottom,plan)-top;
+ if(h!==renderedHeight||top!==renderedTop){
+  main.style.paddingTop=(plan.top+top*plan.scale)+'px';
+  svg.setAttribute('viewBox',`0 ${top} ${SCENE_WIDTH} ${h}`);renderedHeight=h;renderedTop=top;
+ }
 }
 function updateWorld(){
  const limitBefore=world.visibleLimit;
@@ -344,8 +343,13 @@ function updateWorld(){
     scenery.insertBefore(node,after??null);
     facilityDrawings.set(id,node);
    }
-   node.innerHTML=renderBlueprints({facilities:[f],visibleLimit:world.visibleLimit},project,14,{omitEngine:true,installed});
-   node.dataset.installed=installed.get(id).size;
+   const cut=takingApart.get(id);
+   const units=installed.get(id), visible= cut ? new Set([...units].filter(n=>n!==cut)) : units;
+   node.innerHTML=renderBlueprints({facilities:[f],visibleLimit:world.visibleLimit},project,14,{omitEngine:true,installed:new Map([[id,visible]])});
+   node.dataset.installed=visible.size;
+   if(cut)node.dataset.renewing=cut;else delete node.dataset.renewing;
+   if(routes.get(id)?.edge)node.dataset.edge=routes.get(id).edge;
+
   }
   changedFacilities.clear();
  }
@@ -395,6 +399,10 @@ function drawWorkers(now){
   if(radius!==worker.radius){worker.core.setAttribute('r',radius);worker.radius=radius;}
   seen.add(a.id);
   if(job&&job.type!=='road'){
+   if(job.type==='renewal'&&pose.contact&&!takingApart.has(job.facility)){
+    takingApart.set(job.facility,job.events[0].unit);
+    changedFacilities.add(job.facility);geometryDirty=true;
+   }
    let mark=workMarks.get(a.id);
    if(!mark){
     const g=document.createElementNS(ns,'g');
@@ -404,7 +412,7 @@ function drawWorkers(now){
    if(mark.job!==job){
     mark.job=job;mark.part.replaceChildren();mark.grains.setAttribute('d','');mark.samples=[];
     const f=world.facilities[job.facility];
-    if(job.type==='build')mark.part.innerHTML=renderBlueprints({facilities:[f],visibleLimit:f.id+1},project,14,{omitEngine:true,installed:new Map([[f.id,new Set(job.events.map(e=>e.unit))]])});
+    if(job.type==='build'||job.type==='renewal')mark.part.innerHTML=renderBlueprints({facilities:[f],visibleLimit:f.id+1},project,14,{omitEngine:true,installed:new Map([[f.id,new Set(job.events.map(e=>e.unit))]])});
     if(job.type==='exhibit-build'&&job.events[0].unit===1){
      const shell=terminals.get(f.exhibit.id)?.casing;
      if(shell)mark.part.append(shell.cloneNode(true));
@@ -422,12 +430,15 @@ function drawWorkers(now){
      mark.samples.push({x:x/pts.numberOfItems,y:y/pts.numberOfItems,wave:Math.sin(i*2.39)});
     }
    }
-   const [tx,ty]=job.target, size=job.type==='exhibit-build'?14:9;
+   const [tx,ty]=job.target, size=job.type==='exhibit-build'||job.type==='renewal'?15:9;
+   const service=job.type==='renewal'?servicePhase(pose.progress):null;
+   if(service)mark.g.dataset.renewal=service;else delete mark.g.dataset.renewal;
    const carry=pose.contact?1:.32+.68*(pose.progress/.59);
    mark.part.setAttribute('transform',`translate(${pose.contact?tx:x} ${pose.contact?ty:y}) scale(${carry}) translate(${-tx} ${-ty})`);
-   mark.part.setAttribute('opacity',pose.contact?String(.35+.61*Math.max(0,(pose.progress-.62)/.38)):'.78');
-   if(mark.samples.length&&pose.contact){
-    const t=Math.max(0,(pose.progress-.59)/.41);
+   const opacity=service?service==='dismantling'?Math.max(0,1-(pose.progress-.25)/.21):service==='rebuilding'?Math.min(1,(pose.progress-.68)/.31):0:pose.contact?.35+.61*Math.max(0,(pose.progress-.62)/.38):.78;
+   mark.part.setAttribute('opacity',String(opacity));
+   if(mark.samples.length&&pose.contact&&(!service||service==='dismantling'||service==='rebuilding')){
+    const t=service==='dismantling'?1-Math.max(0,(pose.progress-.25)/.21):service==='rebuilding'?(pose.progress-.68)/.32:Math.max(0,(pose.progress-.59)/.41);
     mark.grains.style.visibility='';
     const grain=plan.scale<.67?3.5:2.4,u=t*t*(3-2*t);
     let path='';
@@ -465,7 +476,7 @@ function frame(now){
  available=Math.min(9,available+rate*dt/1000);
  const start=performance.now();
  for(let steps=0;available>=1&&steps<7&&performance.now()-start<5;steps++,available--)world.step();
- if(readTo!==world.events.length)updateWorld();
+ if(readTo!==world.events.length||geometryDirty)updateWorld();
  assembly.advance(now);
  if(geometryDirty||layoutDirty)updateWorld();
  if(now-lastPaint>=24||actualFirstFrame){

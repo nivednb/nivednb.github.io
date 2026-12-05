@@ -13,3 +13,13 @@ export function viewportPlan(width, height) {
 export function sceneHeight(bottom, { top, minHeight, scale }) {
   return Math.ceil(Math.max(INITIAL_SCENE_BOTTOM, bottom + 48, (minHeight - top) / scale));
 }
+
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+export function entranceMetrics(width){
+ const weight=clamp((width-420)/400,0,1);
+ return {
+  project:{w:Math.round(Math.min(width*.43,116+106*weight)),h:Math.round(48+40*weight)},
+  identity:{w:Math.round(101+67*weight),h:Math.round(35+22*weight)},
+  minimal:width<=510
+ };
+}

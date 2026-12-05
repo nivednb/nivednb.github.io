@@ -24,12 +24,12 @@ export function segmentHitsRect(a,b,r,padding=0){
  }return t0<=t1;
 }
 export function pathClear(path,obstacles,padding=0){return path.length>0&&path.every((point,i)=>i===0?obstacles.every(r=>!segmentHitsRect(point,point,r,padding)):obstacles.every(r=>!segmentHitsRect(path[i-1],point,r,padding)));}
-export function route(start,end,obstacles,{padding=.3,maxIterations=40000,extent=25}={}){
+export function route(start,end,obstacles,{padding=.3,maxIterations=40000,extent=25,preferDepth=false}={}){
  const s=[Math.round(start.x),Math.round(start.y)],e=[Math.round(end.x),Math.round(end.y)];const sPoint={x:s[0],y:s[1]},ePoint={x:e[0],y:e[1]};
  if(!pathClear([start,sPoint],obstacles,padding)||!pathClear([ePoint,end],obstacles,padding))return null;
  const minX=Math.min(s[0],e[0])-extent,maxX=Math.max(s[0],e[0])+extent,minY=Math.min(s[1],e[1])-extent,maxY=Math.max(s[1],e[1])+extent;
  const key=(x,y)=>`${x},${y}`,heuristic=(x,y)=>Math.abs(e[0]-x)+Math.abs(e[1]-y),open=[{x:s[0],y:s[1],g:0,f:heuristic(...s)}],cost=new Map([[key(...s),0]]),prev=new Map();let it=0;
- while(open.length&&it++<maxIterations){open.sort((a,b)=>a.f-b.f||a.g-b.g||a.x-b.x||a.y-b.y);const c=open.shift(),ck=key(c.x,c.y);if(c.g!==cost.get(ck))continue;
+ while(open.length&&it++<maxIterations){open.sort((a,b)=>a.f-b.f||(preferDepth?b.g-a.g:a.g-b.g)||a.x-b.x||a.y-b.y);const c=open.shift(),ck=key(c.x,c.y);if(c.g!==cost.get(ck))continue;
   if(c.x===e[0]&&c.y===e[1]){const path=[];let k=ck;while(k){let [x,y]=k.split(',').map(Number);path.push({x,y});k=prev.get(k)}return [start,...path.reverse(),end]}
   for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){let x=c.x+dx,y=c.y+dy,nk=key(x,y),g=c.g+1;if(x<minX||x>maxX||y<minY||y>maxY||g>=(cost.get(nk)??Infinity)||!pathClear([{x:c.x,y:c.y},{x,y}],obstacles,padding))continue;cost.set(nk,g);prev.set(nk,ck);open.push({x,y,g,f:g+heuristic(x,y)});}}
  return null;

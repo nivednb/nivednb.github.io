@@ -57,9 +57,7 @@ async function run(){
   await p.screenshot({path:stem+engine+'-'+mode+'-world.png'});
   await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(350);
   assert(await p.locator('#scenery [data-facility]').count()>=expanded,'mature structures persist when scrolling back');
-  const service=p.getByRole('button',{name:'Run a maintenance drill in Living Mind'});
-  await service.click();
-  await p.waitForFunction(()=>document.querySelector('.station[data-exhibit=mind] button')?.dataset.service==='restored',{},{timeout:20000});
+  assert.equal(await p.getByRole('button',{name:/maintenance/i}).count(),0);
   const data=await p.evaluate(()=>{clearInterval(window.recorder);return {parallel:Math.max(...frames.map(f=>f.concurrent)),residents:frames.some(f=>f.resident),built:frames.at(-1)?.buildings.length}});
   assert.equal(faults.length,0,faults.join('\n'));
   console.log(JSON.stringify({mode,openMs:Math.round(startup.elapsed),...data}));

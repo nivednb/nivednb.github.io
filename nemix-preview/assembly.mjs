@@ -34,7 +34,7 @@ export function createAssembly({settle,resolve,near,still,active}){
    job.origin=near(agent,job.target);
    job.start=now;
    // Only the visual dwell is accelerated during an intense parallel build.
-   job.duration=job.type==='road'?470:job.type==='exhibit-build'?550:job.type==='repair'?370:q.length>4?160:290;
+   job.duration=job.type==='renewal'?2420:job.type==='road'?470:job.type==='exhibit-build'?550:job.type==='repair'?370:q.length>4?160:290;
    working.set(agent,job);
   }
  }
@@ -51,9 +51,10 @@ export function assemblyPose(job,now){
  }
  const p=Math.max(0,Math.min(1,(now-job.start)/job.duration));
  const [ox,oy]=job.origin,[tx,ty]=job.target;
- if(p<.59){
-  const q=p/.59;return {x:ox+(tx-ox)*q,y:oy+(ty-oy)*q-Math.sin(q*Math.PI)*9,progress:p,contact:false};
+ const arrival=job.type==='renewal'?.25:.59;
+ if(p<arrival){
+  const q=p/arrival;return {x:ox+(tx-ox)*q,y:oy+(ty-oy)*q-Math.sin(q*Math.PI)*9,progress:p,contact:false};
  }
- const q=(p-.59)/.41;
+ const q=(p-arrival)/(1-arrival);
  return {x:tx+Math.sin(q*Math.PI*4)*6,y:ty-2+Math.cos(q*Math.PI*4)*3,progress:p,contact:true};
 }
