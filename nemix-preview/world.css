@@ -81,3 +81,19 @@ a.terminal:hover,a.terminal:focus-visible{outline:2px solid var(--t);outline-off
 .salvage-crate {fill:#b5ed83;stroke:#18251e;stroke-width:1.15;stroke-linejoin:round}
 [data-material=reused] .salvage-crate {fill:#8de5cb}
 [data-material-yard][data-waiting=true] {opacity:.68}
+
+/* The landing is a mounted sign, not an overlapping block of page chrome. */
+#station-controls .station,
+#station-controls .station[data-exhibit=foundation]{background:none}
+.station .terminal{min-height:100%}
+@media(max-width:510px){
+ .station .terminal{border-color:transparent;border-left-color:transparent;background:none}
+ .station .terminal::before{content:'';position:absolute;inset:5px 0;border:1px solid color-mix(in srgb,var(--t) 58%,transparent);border-left:2px solid var(--t);background:linear-gradient(112deg,var(--panel),#10111a 76%);z-index:-1}
+ .station .terminal{isolation:isolate;min-height:48px}
+ .station[data-exhibit=foundation] .terminal{min-height:100%;padding-left:9px}
+ .station[data-exhibit=foundation] .terminal::before{border-left-width:1px;background:#1f1925;inset:5px 0}
+ .station[data-exhibit=foundation] strong{font-size:12px}
+ .station .entry-arrow{right:11px}
+}
+[data-crossing-street]>circle:last-of-type{stroke:#dbeed9;stroke-width:1.55}
+@media(max-width:510px){#construction-count{font-size:7.5px;letter-spacing:.13em}}

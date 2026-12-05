@@ -1,0 +1,42 @@
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const engine=process.argv[2]||'chromium';
+const mode=process.argv[3]||'phone';
+const url=process.env.NEMIX_URL||'http://127.0.0.1:8802/';
+const stem=process.env.SCREENSHOT_PREFIX||'/tmp/nemix-streets-';
+(async()=>{let b=await (engine==='webkit'?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined}));
+try{
+ const small=mode!=='tablet',h=small?(mode==='short'?550:667):1100;
+ const p=await b.newPage({viewport:{width:small?375:800,height:h},hasTouch:small});
+ const errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(url);
+ await p.waitForFunction(()=>document.querySelectorAll('#workers [data-worker]').length===12);
+ assert.equal(await p.locator('#station-controls a,#routes [data-route],#scenery [data-facility]').count(),0);
+ await p.mouse.wheel(0,24);
+ await p.waitForFunction(()=>document.querySelectorAll('#station-controls a').length===2,{},{timeout:20000});
+ assert.equal(await p.locator('button').count(),0);
+ const gates=await p.locator('#station-controls a').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {w:r.width,h:r.height,y:r.y,bottom:r.bottom,detail:getComputedStyle(n.querySelector('small')).display,hits:n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};}));
+ assert(gates.every(x=>x.h>=44&&x.detail===(small?'none':'block')&&x.y>=0&&x.bottom<=h+1&&x.hits));
+ await p.screenshot({path:stem+engine+'-'+mode+'-gates.png'});
+ await p.evaluate(()=>{window.streetFrames={};window.watcher=setInterval(()=>{
+  const s=streetFrames;
+  const planned=document.querySelector('#routes [data-street]:not([data-laid])');
+  const complete=document.querySelector('#routes [data-street][data-laid]');
+  const worker=document.querySelector('#workers [data-crossing-street]');
+  if(planned)s.planned=planned.dataset.street;
+  if(complete)s.complete=complete.dataset.street;
+  if(worker)s.used=worker.dataset.crossingStreet;
+ },35)});
+ await p.mouse.wheel(0,500);
+ await p.waitForTimeout(330);
+ const y=await p.evaluate(()=>scrollY);
+ await p.waitForFunction(()=>streetFrames.planned&&streetFrames.complete&&streetFrames.used,{},{timeout:55000}).catch(async e=>{console.log(await p.evaluate(()=>({found:streetFrames,counter:document.querySelector('#construction-count').textContent})));throw e});
+ await p.waitForFunction(()=>/[1-9][0-9]*\/[1-9][0-9]* SALVAGE REUSED/.test(document.querySelector('#construction-count').textContent),{},{timeout:45000});
+ const state=await p.evaluate(()=>{clearInterval(watcher);return {scroll:scrollY,evidence:streetFrames,counter:document.querySelector('#construction-count').textContent};});
+ assert.equal(state.scroll,y);
+ assert.deepEqual(errors,[]);
+ await p.screenshot({path:stem+engine+'-'+mode+'-network.png'});
+ console.log(JSON.stringify({gates,...state}));
+}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

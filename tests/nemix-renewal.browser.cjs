@@ -34,7 +34,7 @@ try{
   lower:[...document.querySelectorAll('#scenery [data-edge=south]')].map(n=>Math.round(n.getBoundingClientRect().bottom+scrollY)),
   height:document.documentElement.scrollHeight,scrollY}));
  assert(edges.height>=metrics.oldHeight);
- await p.waitForFunction(()=>/MODULES? RENEWED/.test(document.querySelector('#construction-count').textContent)&&Object.keys(window.cycleSeen).length>0&&window.cyclePhases.has('vacant')&&window.cyclePhases.has('rebuilding'),{},{timeout:45000});
+ await p.waitForFunction(()=>+document.querySelector('#construction-count').dataset.renewed>0&&Object.keys(window.cycleSeen).length>0&&window.cyclePhases.has('vacant')&&window.cyclePhases.has('rebuilding'),{},{timeout:45000});
  const cycles=await p.evaluate(()=>{clearInterval(lifecycleTimer);return {sites:cycleSeen,phases:[...cyclePhases],counter:document.querySelector('#construction-count').textContent,scroll:scrollY}});
  assert.equal(cycles.scroll,edges.scrollY);
  assert.equal(await p.locator('#station-controls a').count(),2);

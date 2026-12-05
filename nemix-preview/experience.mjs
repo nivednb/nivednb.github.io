@@ -1,12 +1,15 @@
-import {createWorld,project} from './world.mjs?rev=salvage1';
+import {createWorld,project} from './world.mjs?rev=streets1';
 import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
 import {applyScroll} from './pacing.mjs?rev=crew1';
-import {createAssembly,assemblyPose} from './assembly.mjs?rev=renewal1';
+import {createAssembly,assemblyPose} from './assembly.mjs?rev=streets1';
 import {constructionParts} from './architecture.mjs';
-import {SCENE_WIDTH,viewportPlan,sceneHeight,entranceMetrics} from './viewport.mjs?rev=renewal1';
+import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs?rev=renewal1';
 import {createRenewal,servicePhase} from './renewal.mjs';
 
 import {routeGeometry} from './route-work.mjs';
+
+import {createLinkworks} from './linkworks.mjs';
+import {planMounts} from './mount-layout.mjs';
 
 const svg=document.querySelector('#city');
 const scenery=document.querySelector('#scenery');
@@ -23,9 +26,12 @@ const narrative=document.querySelector('#construction-note');
 const counter=document.querySelector('#construction-count');
 const intro=document.querySelector('#scroll-cue');
 const chapter=document.querySelector('.genesis-copy .overline');
+const worldTitle=document.querySelector('.genesis-copy p');
 
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const world=createWorld();
+const linkworks=createLinkworks(world);
+let surveyedLink=null,nextPermit=0,localStreets=0,lastStreets=-1;
 const renewal=createRenewal(), takingApart=new Map(), materialYards=new Map();
 const materialDirty=new Set();
 let displayedRecovered=-1,displayedReused=-1;
@@ -48,7 +54,7 @@ let plan,renderedHeight=0,sceneBottom=0,available=0,last=0;
 let ready=new Set();
 let actualFirstFrame=true,lastPrune=0,lastPaint=-Infinity;
 world.reclaimCrewAvailable=id=>!assembly.working.has(id);
-const historyTypes=new Set(['physical-placement','foundation','birth','build','complete','exhibit-build','annex-operational','blueprint-decision']);
+const historyTypes=new Set(['physical-placement','foundation','birth','build','complete','exhibit-build','annex-operational','blueprint-decision','street-paved']);
 
 function viewport(){
  const width=main.clientWidth;
@@ -125,8 +131,10 @@ const assembly=createAssembly({
    return;
   }
   if(job.type==='road'){
-   laidRoads.add(job.facility);
-   visibleRoads.set(job.facility,1);
+   const e=job.events[0];
+   if(e.connector){if(linkworks.finish(e.connector))localStreets++;}
+   else laidRoads.add(job.facility);
+   visibleRoads.set(e.roadID,1);
    return;
   }
   if(job.type==='build'){
@@ -168,30 +176,52 @@ function applyEvent(e){
   assembly.enqueue(cycle??e);
  }
 }
+function mountRoad(e,roadID,connector=null){
+ const from=world.facilities[e.parent],to=world.facilities[e.facility];
+ const coords=[[from.x,from.y],...e.route.map(p=>[p.x,p.y]),[to.x,to.y]].map(p=>project(...p).map(points));
+ const geometry=routeGeometry(coords);
+ const builder=connector?.agent??e.firstBuilder;
+ const approach=connector?routeGeometry(connector.approach.map(p=>project(p.x,p.y).map(points))):null;
+ assembly.enqueue({type:'road',agent:builder,facility:e.facility,parent:e.parent,source:e,geometry,approach,roadID,connector});
+ const g=document.createElementNS(ns,'g');
+ const ink=to.project==='pod'?'#dca274':'#78bfb9';
+ g.dataset.route=roadID;g.dataset.builder=builder;
+ if(connector)g.dataset.street=`${e.parent}:${e.facility}`;
+ if(e.edge)g.dataset.edge=e.edge;
+ g.style.visibility='hidden';
+ const lines=connector?[
+  ['road-halo',16,ink,.17],['road-bed',9,'#29242d',1],['road-trace',2.4,ink,.9]
+ ]:[
+  ['road-halo',19,ink,.12],['road-bed',10,'#29242d',1],['road-trace',2.2,ink,.76]
+ ];
+ for(const [name,width,color,opacity] of lines){
+  const path=document.createElementNS(ns,'path');
+  for(const [k,v] of Object.entries({class:name,d:geometry.d,pathLength:'1','stroke-dasharray':'1 1','stroke-dashoffset':'1',fill:'none',stroke:color,'stroke-width':width,'stroke-opacity':opacity,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);
+  g.append(path);
+ }
+ roads.append(g);
+ roadNodes.set(roadID,{g,laid:-1,bottom:Math.max(...coords.map(p=>p[1]))+10,top:Math.min(...coords.map(p=>p[1]))-10});
+}
 function scheduleRoads(){
  for(const e of routes.values()){
   if(e.facility>=world.visibleLimit||scheduledRoads.has(e.facility)||!Number.isInteger(e.firstBuilder))continue;
-  const from=world.facilities[e.parent],to=world.facilities[e.facility];
-  const coords=[[from.x,from.y],...e.route.map(p=>[p.x,p.y]),[to.x,to.y]].map(p=>project(...p).map(points));
-  const geometry=routeGeometry(coords);
   scheduledRoads.add(e.facility);
-  assembly.enqueue({type:'road',agent:e.firstBuilder,facility:e.facility,parent:e.parent,source:e,geometry});
-  const g=document.createElementNS(ns,'g');
-  const ink=to.project==='pod'?'#dca274':'#78bfb9';
-  g.dataset.route=e.facility;g.dataset.builder=e.firstBuilder;if(e.edge)g.dataset.edge=e.edge;g.style.visibility='hidden';
-  const lines=[
-   [ 'road-halo', 19, ink, .12 ],
-   [ 'road-bed', 10, '#29242d', 1 ],
-   [ 'road-trace', 2.2, ink, .76 ]
-  ];
-  for(const [name,width,color,opacity] of lines){
-   const path=document.createElementNS(ns,'path');
-   for(const [k,v] of Object.entries({class:name,d:geometry.d,pathLength:'1','stroke-dasharray':'1 1','stroke-dashoffset':'1',fill:'none',stroke:color,'stroke-width':width,'stroke-opacity':opacity,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);
-   g.append(path);
-  }
-  roads.append(g);
-  roadNodes.set(e.facility,{g,laid:-1,bottom:Math.max(...coords.map(p=>p[1]))+10,top:Math.min(...coords.map(p=>p[1]))-10});
+  mountRoad(e,e.facility);
  }
+}
+function scheduleStreets(){
+ if(ready.size<2||world.visibleLimit<20||world.tick<nextPermit)return;
+ nextPermit=world.tick+20;
+ if(!surveyedLink||world.tick-surveyedLink.tick>200){
+  const plan=linkworks.choose(id=>{
+   const f=world.facilities[id];
+   return Boolean(f&&(installed.get(id)?.size??0)>=f.need&&laidRoads.has(id));
+  });
+  surveyedLink=plan?{...plan,tick:world.tick}:null;
+ }
+ if(!surveyedLink)return;
+ const order=linkworks.permit(surveyedLink,id=>!assembly.working.has(id));
+ if(order){mountRoad({...order,laid:1},order.id,order);surveyedLink=null;}
 }
 function drawRoads(){
  let expanded=false;
@@ -237,60 +267,36 @@ function updateNarrative(){
   main.dataset.phase=phase;
   intro.hidden=true;
   narrative.hidden=false;
+  worldTitle.textContent=phase==='open'?'Nemix':'N.Engine';
   chapter.textContent=phase==='open'?'03 / DISTRICTS ONLINE':'02 / CONSTRUCTION';
-  narrative.textContent=phase==='open'?'The entrances are open. Crews keep the city running.':phase==='building'?'The pioneers are laying roads and building the entrances.':'The pioneers are tracing the first roads.';
+  narrative.textContent=phase==='open'?'District crews build, repair and keep the city running.':phase==='building'?'The pioneers are laying roads and building the entrances.':'The pioneers are tracing the first roads.';
   displayedPhase=phase;
  }
   const recovered=world.salvage.recovered,reused=world.salvage.reused;
- if(laidRoads.size!==displayedRouteCount||renewed!==lastRenewed||recovered!==displayedRecovered||reused!==displayedReused){
-  counter.textContent=laidRoads.size?(`${String(laidRoads.size).padStart(2,'0')} ROUTES LAID`):'FRONTIER UNLOCKED';
-  if(renewed)counter.textContent+=` · ${renewed} MODULE${renewed===1?'':'S'} RENEWED`;
+ if(laidRoads.size!==displayedRouteCount||renewed!==lastRenewed||recovered!==displayedRecovered||reused!==displayedReused||localStreets!==lastStreets){
+  counter.textContent=laidRoads.size?(`${String(laidRoads.size).padStart(2,'0')} ROADS`):'FRONTIER UNLOCKED';
+  counter.dataset.renewed=renewed;
+  if(renewed)counter.textContent+=` · ${renewed} RENEWED`;
   if(recovered){
    counter.textContent+=` · ${reused}/${recovered} SALVAGE REUSED`;
-   if(displayedRecovered<=0)narrative.textContent='Crews return worn parts to depots for the next job.';
+   if(displayedRecovered<=0)narrative.textContent='Recovered parts travel back through the city for the next job.';
   }
-  displayedRecovered=recovered;displayedReused=reused;
+  if(localStreets)counter.textContent+=` · ${localStreets} LINK${localStreets===1?'':'S'}`;
+  displayedRecovered=recovered;displayedReused=reused;lastStreets=localStreets;
   displayedRouteCount=laidRoads.size;lastRenewed=renewed;
  }
 }
 function exhibitionFacilities(){
  return world.facilities.filter(f=>f.id<world.visibleLimit&&panelSpecs[f.exhibit?.id]&&commissioned.has(f.exhibit.id));
 }
+let mountKey='',mountSlots=[];
 function terminalsLayout(facilities){
- const metrics=entranceMetrics(main.clientWidth);
- const stationSize={w:metrics.project.w/plan.scale,h:metrics.project.h/plan.scale};
- const nameSize={w:metrics.identity.w/plan.scale,h:metrics.identity.h/plan.scale};
- const gutter=30,d=1/plan.scale;
- const occupied=[];
- const fit=slot=>occupied.every(o=>slot.x>=o.x+o.w+12||slot.x+slot.w+12<=o.x||slot.y>=o.y+o.h+14||slot.y+slot.h+14<=o.y);
- // Existing installed terminals keep their placement until the viewport resizes.
- for(const f of facilities){
-  const prior=terminals.get(f.exhibit.id)?.slot;
-  if(prior?.scale===plan.scale&&prior?.height===innerHeight)occupied.push(prior);
+ const key=`${plan.scale}/${innerHeight}/${facilities.map(f=>f.id).join(',')}`;
+ if(key!==mountKey){
+  mountKey=key;
+  mountSlots=planMounts(facilities,project,{width:main.clientWidth,height:innerHeight,top:plan.top,scale:plan.scale,others:world.facilities.filter(f=>f.id<world.visibleLimit)});
  }
- for(const f of facilities){
-  if(occupied.some(o=>o.f.id===f.id))continue;
-  const identity=f.exhibit.id==='foundation';
-  const size=identity?nameSize:stationSize;
-  const [ax,ay]=project(f.x,f.y);
-  const city=world.facilities.filter(g=>g.id!==f.id&&g.id!==0&&g.built>0&&g.id<world.visibleLimit).map(g=>project(g.x,g.y));
-  const options=[];
-  for(const yy of (identity?[-90,-132,34,72,110]:[26,67,-105,106,-153,-208,155,201]))for(const xx of [0,-1,1]){
-   const x=Math.max(gutter,Math.min(SCENE_WIDTH-gutter-size.w,ax-size.w/2+xx*(size.w*.61+8*d)));
-   const y=Math.max(138,ay+yy*d);
-   const item={f,x,y,...size,scale:plan.scale,height:innerHeight};
-   if(!fit(item))continue;
-   const engineOverlap=(x<570&&x+size.w>430&&y<350&&y+size.h>250)?80:0;
-   // Prefer both entrances within the first small scroll where there is
-   // room, even if a landmark was founded near the lower edge.
-   const belowLaunch=Math.max(0,plan.top+(y+size.h)*plan.scale-innerHeight-24);
-   const covers=city.filter(([u,v])=>u>x-16&&u<x+size.w+16&&v>y-8&&v<y+size.h+13).length;
-   options.push({item,score:belowLaunch*12+engineOverlap+covers*120+Math.hypot((x+size.w/2-ax)*plan.scale,yy)});
-  }
-  const fallback={f,x:gutter,y:Math.max(ay+25*d,...occupied.map(o=>o.y+o.h+16)),...size,scale:plan.scale,height:innerHeight};
-  occupied.push(options.sort((a,b)=>a.score-b.score)[0]?.item??fallback);
- }
- return occupied;
+ return mountSlots;
 }
 function rectFor({x,y,w,h}){
  return [x,y,w,h].map(points);
@@ -299,12 +305,14 @@ function updateExhibitions(){
  const visible=exhibitionFacilities();
  for(const slot of terminalsLayout(visible)){
   const {f}=slot,id=f.exhibit.id,spec=panelSpecs[id],stage=installedStage(id);
-  const [x,y,w,h]=rectFor(slot),[ax,ay]=project(f.x,f.y);
+  const [x,y,w,h]=rectFor(slot),[ax,base]=project(f.x,f.y);
+  const ay=base-(f.landmark?27:16);
   if(!terminals.has(id)){
    const group=document.createElementNS(ns,'g');
    group.dataset.exhibit=id;group.dataset.facility=f.id;
    const mount=document.createElementNS(ns,'path'); mount.dataset.mount=id;
-   mount.setAttribute('fill','none');mount.setAttribute('stroke',spec.color);mount.setAttribute('stroke-width',1.8);
+   mount.setAttribute('fill','none');mount.setAttribute('stroke',spec.color);mount.setAttribute('stroke-width',3.3);
+   mount.setAttribute('stroke-linejoin','round');
    const casing=document.createElementNS(ns,'path');
    casing.setAttribute('fill',id==='pod'?'#30251e':'#192928');casing.setAttribute('stroke',spec.color);casing.setAttribute('stroke-opacity',.5);
    // Native HTML controls avoid WebKit's transformed foreignObject paint
@@ -320,13 +328,16 @@ function updateExhibitions(){
   const identity=id==='foundation';
   t.group.style.visibility=stage>0?'visible':'hidden';
   t.station.hidden=stage===0;
-  const plug=Math.max(x+18,Math.min(x+w-18,ax));
-  // These enclosed approaches are the first delivered exhibit unit, not an always-on UI overlay.
-  const join=y>ay?y:y+h,cableY=join+(y>ay?-11:11);
-  t.mount.setAttribute('d',`M${ax} ${ay}v${cableY-ay}H${plug}V${join}`);
+  const pad=7/plan.scale;
+  const plug=Math.max(x+pad,Math.min(x+w-pad,ax));
+  const topBracket=y>ay;
+  const join=topBracket?y+pad*.65:y+h-pad*.65;
+  const brace=(join-ay)*.53+ay;
+  t.mount.setAttribute('d',`M${ax-8} ${ay}h16M${ax} ${ay}V${brace}L${plug} ${join}m-13 0h26`);
   t.mount.setAttribute('stroke-dasharray',stage===1?'3 3':'none');
-  t.mount.setAttribute('stroke-opacity','.62');
-  t.casing.setAttribute('d',`M${x-8} ${y+13}l8 -13h${w}l14 -9v${h+9}l-14 10H${x-8}Z`);
+  t.mount.setAttribute('stroke-opacity',stage===1?'.4':'.9');
+  const lip=plan.scale<.52?3:12;
+  t.casing.setAttribute('d',`M${x} ${y+pad*.65}H${x+w}l${lip} -${lip*.62}V${y+h-pad*.65}l-${lip} ${lip*.62}H${x}Z`);
   for(const [k,v] of Object.entries({left:x*plan.scale,top:plan.top+y*plan.scale,width:w*plan.scale,height:h*plan.scale}))t.station.style[k]=v+'px';
 
   if(stage!==t.stage){
@@ -436,12 +447,17 @@ function drawWorkers(now){
    worker.activity=job?.type;
   }
   if(job?.type==='road'){
-   visibleRoads.set(job.facility,pose.laid);
+   visibleRoads.set(job.events[0].roadID,pose.laid);
   }
   const material=!job&&(a.salvageToken?'returning':a.reclaimedCargo?.length?'reused':'');
   if(worker.material!==material){
    worker.material=material;worker.crate.style.display=material?'':'none';
    if(material)worker.g.dataset.material=material;else delete worker.g.dataset.material;
+  }
+  const crossing=a.task?.crossingStreet??null;
+  if(worker.crossing!==crossing){
+   worker.crossing=crossing;
+   if(crossing)worker.g.dataset.crossingStreet=crossing;else delete worker.g.dataset.crossingStreet;
   }
   const radius=job?(plan.scale<.67?'6.8':'5'):a.cargo||a.outputCargo?(plan.scale<.67?'6':'4.2'):a.home===0?(plan.scale<.67?'4.2':'2.8'):'2.8';
   if(radius!==worker.radius){worker.core.setAttribute('r',radius);worker.radius=radius;}
@@ -530,6 +546,7 @@ function frame(now){
  if(readTo!==world.events.length||geometryDirty)updateWorld();
  assembly.advance(now);
  if(geometryDirty||layoutDirty)updateWorld();
+ scheduleStreets();
  if(now-lastPaint>=24||actualFirstFrame){
   drawWorkers(now);drawRoads();renderMaterialYards();lastPaint=now;
  }

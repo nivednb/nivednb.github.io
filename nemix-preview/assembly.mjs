@@ -34,7 +34,7 @@ export function createAssembly({settle,resolve,near,still,active}){
    job.origin=near(agent,job.target);
    job.start=now;
    // Only the visual dwell is accelerated during an intense parallel build.
-   job.duration=job.type==='renewal'?2420:job.type==='road'?470:job.type==='exhibit-build'?550:job.type==='repair'?370:q.length>4?160:290;
+   job.duration=job.type==='renewal'?2420:job.type==='road'?(job.events[0].connector?2600:470):job.type==='exhibit-build'?550:job.type==='repair'?370:q.length>4?160:290;
    working.set(agent,job);
   }
  }
@@ -43,8 +43,14 @@ export function createAssembly({settle,resolve,near,still,active}){
 export function assemblyPose(job,now){
  if(job.type==='road'){
   const progress=routeProgress(job,now);
-  const join=Math.min(1,progress/.18);
-  const laid=Math.min(1,Math.max(0,(progress-.18)/.82));
+  const approach=job.events[0].approach;
+  const arrival=approach?.length>0?.51:.18;
+  const join=Math.min(1,progress/arrival);
+  const laid=Math.min(1,Math.max(0,(progress-arrival)/(1-arrival)));
+  if(approach&&join<1){
+   const [x,y]=approach.at(join);
+   return {x,y,progress,laid:0,contact:false};
+  }
   const [x,y]=job.events[0].geometry.at(laid);
   const [ox,oy]=job.origin;
   return {x:x+(ox-x)*(1-join),y:y+(oy-y)*(1-join),progress,laid,contact:join===1};

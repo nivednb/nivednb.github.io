@@ -1,6 +1,6 @@
-import {createSalvage} from './salvage.mjs';
+import {createSalvage} from './salvage.mjs?rev=streets1';
 import {extendDistrict} from './edge-districts.mjs';
-import {Civilization} from './simulation.mjs?rev=salvage1';
+import {Civilization} from './simulation.mjs?rev=streets1';
 
 export const project=(x,y)=>[500+(x-y)*14,310+(x+y)*8];
 export function createWorld(){

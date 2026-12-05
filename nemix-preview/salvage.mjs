@@ -23,7 +23,7 @@ export function createSalvage(){
    const target=world.facilities.filter(f=>f.type==='storage'&&f.id<world.visibleLimit&&f.project===source.project&&world.operational(f))
     .sort((a,b)=>dist(a,source)-dist(b,source)).find(f=>world.path(source.id,f.id).length>0);
    if(!target)continue;
-   const courier=world.agents.filter(a=>a.home!==0&&!a.task&&!a.cargo&&!a.outputCargo&&world.facilities[a.home]?.project===source.project&&
+   const courier=world.agents.filter(a=>a.home!==0&&!a.streetWorking&&!a.task&&!a.cargo&&!a.outputCargo&&world.facilities[a.home]?.project===source.project&&
     world.reclaimCrewAvailable?.(a.id)!==false).sort((a,b)=>dist(a,source)-dist(b,source))[0];
    if(!courier)continue;
    token.agent=courier.id;
@@ -51,8 +51,8 @@ export function createSalvage(){
   recovered++;world.produced++;
   record(world,'salvage-recovered',token,{facility:depot.id,agent:agent.id});
  }
- function load(world,agent,source,target,units){
-  if(!(target.built<target.need||target.exhibit&&target.exhibit.built<target.exhibit.need||
+ function load(world,agent,source,target,units,street=false){
+  if(!street&&!(target.built<target.need||target.exhibit&&target.exhibit.built<target.exhibit.need||
     target.annex&&target.annex.built<target.annex.need||target.hp<95))return [];
   const stock=depotStock.get(source.id);
   if(!stock?.length)return [];
