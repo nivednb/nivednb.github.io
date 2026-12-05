@@ -22,3 +22,9 @@ Generate the exact binary from the existing repository GLB with `python tests/sa
 In Linux WebKit at 375×667 with 2× simulated device pixel ratio, one identical 2.3-second scroll trace yielded 197 ms p95 animation-frame spacing for the current solid renderer (14 intervals) versus 55 ms for the point form (48 intervals). This is a small, CPU/software-rendered run, not a physical iPhone benchmark; neither result establishes smooth device performance. The point form remains opt-in in the existing study. No change to the live homepage or canonical Living Mind route.
 
 In the same WebKit build, activating the form, tapping the sculpture and waiting for it to reform restored the exact resting screenshot. At 375×550 with reduced motion, the same tap correctly left the frame unchanged. The initial test exposed a blank resting WebKit canvas; retaining the WebGL drawing buffer fixed it without starting an idle loop.
+
+## Integrated scroll tour (supersedes the optional button above)
+
+The particles are now the Lotus's arrival and departure in the default story and the existing, scroll-driven swarm tour. The middle of the scene still uses the original animated GLB and camera, with wider framing on a phone. Without particles (reduced motion, data saver, failed fetch/WebGL), the solid/fallback scene stays in place. There is no separate animation control. Narration, navigation and neural backdrop remain intact.
+
+The before run reached the end (5801 px) and the old completion handoff jumped to 2250 px to replay the exploded model. The replacement ends at the existing contact/footer and N.Engine dock without replaying the animation. Exiting early does not run the completion handoff. The regression script follows launch, scroll to particle arrival, solid exploded phase, particle departure, and footer as a continuous session. For an original comparison, set `BASELINE_HTML` to a saved prior canonical HTML page and run the test in `baseline` mode.

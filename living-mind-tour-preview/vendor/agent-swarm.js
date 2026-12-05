@@ -1541,6 +1541,15 @@
 .hud button.snd{display:flex;align-items:center;gap:6px;padding:6px 8px}
 .hud button.snd.off{color:#8a8a8a}
 .hud button.snd.tap{background:#0D99FF;animation:hudpulse 1.6s ease-in-out infinite}
+@media(max-width:540px){
+  .hud{gap:4px;padding:4px 5px 4px 8px;max-width:calc(100vw - 22px);bottom:max(10px,env(safe-area-inset-bottom))}
+  .hud .dots,.hud .bar{display:none}
+  .hud .txt{min-width:0}
+  .hud .status{overflow:hidden;text-overflow:ellipsis;display:block}
+  .hud button{min-width:30px;min-height:42px;padding:0 6px;text-align:center;flex:none}
+  .hud .x{min-width:32px;padding:0 6px}
+}
+
 @keyframes hudpulse{50%{box-shadow:0 0 0 4px rgba(13,153,255,.28)}}
 `;
 
@@ -1644,7 +1653,7 @@
   <button data-a="tour" class="on" title="Auto-scroll while the swarm builds">Touring</button>
   <button data-a="speed" title="Build speed">2×</button>
   <button data-a="sound" class="snd" title="Sound (M)"></button>
-  <button data-a="live" class="pri" hidden title="Fade back to the real page">Explore Lotus</button>
+  <button data-a="live" class="pri" hidden title="Finish at the end of the portfolio">Finish tour</button>
   <button data-a="replay" hidden title="Wipe and rebuild again">Replay</button>
   <button data-a="close" class="x" title="Exit (Esc)">✕</button>
 </div>`;
