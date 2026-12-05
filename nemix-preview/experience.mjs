@@ -7,6 +7,7 @@ const svg=document.querySelector('#city');
 const scenery=document.querySelector('#scenery');
 const roads=document.querySelector('#routes');
 const entranceLayer=document.querySelector('#entrances');
+const stationLayer=document.querySelector('#station-controls');
 const workerLayer=document.querySelector('#workers');
 const genesis=document.querySelector('#genesis');
 const main=document.querySelector('main');
@@ -135,9 +136,13 @@ function updateExhibitions(){
    mount.setAttribute('fill','none');mount.setAttribute('stroke',spec.color);mount.setAttribute('stroke-width',1.8);
    const casing=document.createElementNS(ns,'path');
    casing.setAttribute('fill',id==='pod'?'#30251e':'#192928');casing.setAttribute('stroke',spec.color);casing.setAttribute('stroke-opacity',.5);
-   const object=document.createElementNS(ns,'foreignObject');
-   entranceLayer.append(group);group.append(mount,casing,object);
-   terminals.set(id,{group,mount,casing,object,stage:0,scale:0});
+   // Native HTML controls avoid WebKit's transformed foreignObject paint
+   // and hit-testing mismatch; the casing and rail remain in the scene.
+   const station=document.createElement('div');
+   station.className='station';station.dataset.exhibit=id;
+   stationLayer.append(station);
+   entranceLayer.append(group);group.append(mount,casing);
+   terminals.set(id,{group,mount,casing,station,stage:0});
   }
   const t=terminals.get(id);t.slot=slot;
   const plug=Math.max(x+18,Math.min(x+w-18,ax));
@@ -147,8 +152,8 @@ function updateExhibitions(){
   t.mount.setAttribute('stroke-dasharray',stage===1?'3 3':'none');
   t.mount.setAttribute('stroke-opacity','.62');
   t.casing.setAttribute('d',`M${x-8} ${y+13}l8 -13h${w}l14 -9v${h+9}l-14 10H${x-8}Z`);
-  for(const [k,v] of Object.entries({x,y,width:w,height:h}))t.object.setAttribute(k,v);
-  if(t.scale!==plan.scale){t.object.style.setProperty('--inverse',1/plan.scale);t.scale=plan.scale;t.object.querySelector('.terminal')?.classList.toggle('compact',plan.scale<.67);}
+  for(const [k,v] of Object.entries({left:x*plan.scale,top:plan.top+y*plan.scale,width:w*plan.scale,height:h*plan.scale}))t.station.style[k]=v+'px';
+  t.station.querySelector('.terminal')?.classList.toggle('compact',plan.scale<.67);
   if(stage!==t.stage){
    const el=document.createElement(stage>=f.exhibit.need?'a':'div');
    el.className='terminal'+(plan.scale<.67?' compact':'');el.dataset.project=id;el.dataset.stage=stage;
@@ -158,9 +163,7 @@ function updateExhibitions(){
    }
    const icon=`<svg class="sigil" viewBox="0 0 30 30" aria-hidden="true"><path d="${spec.icon}" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>`;
    el.innerHTML=`<span class="territory">${spec.tag}</span>${icon}<strong>${stage>=2?spec.name:'Under construction'}</strong><small>${stage>=3?spec.note:'Pioneers and district crews at work'}</small>`;
-   const station=document.createElement('div');
-   station.className='station';
-   station.append(el);
+   const children=[el];
    if(stage>=f.exhibit.need){
     const button=document.createElement('button');
     button.type='button';button.className='service';
@@ -176,9 +179,9 @@ function updateExhibitions(){
      button.textContent='Service requested';
      status.textContent=`${spec.name} maintenance requested. Watch the workers restore it.`;
     });
-    station.append(button);
+    children.push(button);
    }
-   t.object.replaceChildren(station);
+   t.station.replaceChildren(...children);
    t.stage=stage;
   }
  }

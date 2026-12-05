@@ -30,16 +30,14 @@ a.terminal:hover,a.terminal:focus-visible{outline:2px solid var(--t);outline-off
  .genesis-copy{left:7%;top:var(--caption-top,16vh)}
 }
 @media(prefers-reduced-motion:reduce){.genesis-copy{transition:none}}
-#entrances foreignObject .station {
-  position:relative;
+#station-controls {position:absolute;inset:0;pointer-events:none}
+#station-controls .station {
+  position:absolute;
   display:flex;
   flex-direction:column;
   box-sizing:border-box;
-  width:calc(100% / var(--inverse,1));
-  height:calc(100% / var(--inverse,1));
-  transform-origin:top left;
-  transform:scale(var(--inverse,1));
   background:#11121a;
+  pointer-events:auto;
 }
 .station .terminal{min-height:0;flex:1}
 .service {
