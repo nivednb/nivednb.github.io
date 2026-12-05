@@ -4,6 +4,7 @@ export function renderBlueprints(c,project,scale=14){
  const faces=[];
  const polygon=(points,fill)=>'<polygon points="'+points.map(p=>p.join(',')).join(' ')+'" fill="'+fill+'" stroke="#28444e" stroke-width=".65"/>';
  for(const f of c.facilities)for(const p of visibleParts(f)){
+ if(f.id>=c.visibleLimit)continue;
  const x=f.x+p.x,y=f.y+p.y,z=p.z;
  const corners=[[x-p.w/2,y-p.d/2],[x+p.w/2,y-p.d/2],[x+p.w/2,y+p.d/2],[x-p.w/2,y+p.d/2]];
  const base=corners.map(([a,b])=>{const [u,v]=project(a,b);return [u,v-z*scale]});
