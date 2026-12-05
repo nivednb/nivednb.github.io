@@ -1,0 +1,8 @@
+.connection-toggle[aria-pressed=true]{color:#e6eeff;background:#26344f;border-color:#acc8ff}
+#connection-aperture{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;visibility:hidden}
+body.inspecting-connections #connection-aperture{visibility:visible}
+#connection-caption{position:fixed;right:5vw;bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:3;max-width:min(300px,85vw);padding:.5rem .75rem;border-left:2px solid #aebffd;background:#101729ed;color:#eef3ff;pointer-events:none;font-size:12px}
+.journey .controls{gap:6px}
+.journey .controls .connection-toggle{min-height:44px}
+#connection-caption{left:5vw;right:auto;top:82px;bottom:auto}
+@media(max-width:700px){#connection-caption{left:auto;right:1rem;top:129px}}

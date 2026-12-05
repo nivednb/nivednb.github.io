@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Nived NB’s personal world. Scroll to build the paths to Living Mind and MyPod.">
+  <title>Nemix · Swarm study</title>
+  <link rel="stylesheet" href="/nemix-swarm-study/world.css?rev=swarm1">
+  <script type="module" src="/nemix-swarm-study/experience.mjs?rev=swarm1"></script>
+</head>
+<body>
+  <main>
+    <h1 class="sr-only">Nemix, a living technological civilization</h1>
+    <div class="genesis-copy" aria-hidden="true">
+      <span class="overline">01 / GENESIS</span>
+      <p>N.Engine</p>
+      <span id="scroll-cue">Scroll to set the pioneers in motion <i>↓</i></span>
+    </div>
+    <svg id="city" viewBox="0 0 1000 950" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Nemix city and its project entrances">
+      <defs>
+        <radialGradient id="aura">
+          <stop stop-color="#533e66" stop-opacity=".30"/><stop offset="1" stop-color="#251b36" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="service-aperture" gradientUnits="userSpaceOnUse">
+          <stop offset=".44" stop-color="white"/><stop offset="1" stop-color="black"/>
+        </radialGradient>
+        <mask id="service-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="3800">
+          <rect width="1000" height="3800" fill="url(#service-aperture)"/>
+        </mask>
+      </defs>
+      <g id="routes" aria-hidden="true"></g>
+      <g id="scenery" aria-hidden="true"></g>
+      <g id="genesis" aria-hidden="true">
+        <ellipse cx="500" cy="301" rx="184" ry="124" fill="url(#aura)"/>
+        <ellipse cx="500" cy="310" rx="108" ry="63" class="orbital-rail"/>
+        <ellipse cx="500" cy="310" rx="95" ry="54" class="orbital-rail inner"/>
+        <image href="/nemix-swarm-study/lotus-emblem.svg" x="426" y="214" width="148" height="148"/>
+      </g>
+      <g id="entrances" aria-hidden="true"></g>
+      <g id="work-guides" aria-hidden="true"></g>
+      <g id="service-lens" mask="url(#service-mask)" aria-hidden="true" visibility="hidden"></g>
+      <g id="swarm-grains" aria-hidden="true"></g>
+      <g id="workers" aria-hidden="true"></g>
+    </svg>
+    <div id="station-controls" role="group" aria-label="Project entrances"></div>
+    <p id="build-status" class="sr-only" aria-live="polite"></p>
+    <noscript><p class="fallback">Explore <a href="/living-mind-tour-preview/">Living Mind</a> or <a href="/MyPod/">MyPod</a>.</p></noscript>
+  </main>
+</body>
+</html>
