@@ -41,6 +41,9 @@ for (const mode of ['progressive','jump','return-to-top','patient']) {
    }
   }
   assert.ok(c.events.some(e=>e.type==='repair'&&Number.isInteger(e.agent)));
+  const roads=c.events.filter(e=>e.type==='physical-placement');
+  assert.equal(roads.length,c.facilities.length-1);
+  assert.ok(roads.every(r=>r.laid===1&&Number.isInteger(r.firstBuilder)));
   const c1=c.facilities[1];
   c.visibleLimit=1;
   assert.equal(renderBlueprints(c,()=>[100,200],14,{omitEngine:true}),'');

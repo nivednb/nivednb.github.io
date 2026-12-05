@@ -12,6 +12,12 @@ with sync_playwright() as p:
   page.add_init_script('window.frameTimes=[]; let old;function meter(t){if(old&&document.visibilityState==="visible")frameTimes.push(t-old);old=t;requestAnimationFrame(meter)} requestAnimationFrame(meter);')
   page.goto(base)
   page.locator('#workers [data-worker]').first.wait_for()
+  page.evaluate("""() => {
+   let seen=false;
+   new MutationObserver(() => {
+    if(!seen && [...document.querySelectorAll('#routes .roadbed')].some(p=>{const x=+p.getAttribute('stroke-dashoffset');return x>0&&x<1})) {seen=true;window.partialRoadSeen=true;}
+   }).observe(document.querySelector('#routes'),{attributes:true,childList:true,subtree:true});
+  }""")
   read="""() => ({height:document.documentElement.scrollHeight,scrollY:scrollY,over:document.documentElement.scrollWidth>innerWidth,polys:document.querySelectorAll('#scenery polygon').length,n:document.querySelectorAll('[data-worker]').length,residents:document.querySelectorAll('[data-crew=resident]').length,links:[...document.querySelectorAll('#entrances a')].map(e=>[e.getAttribute('href'),e.getBoundingClientRect().width,e.getBoundingClientRect().height]),focus:document.activeElement?.textContent?.trim().slice(0,40)})"""
   page.wait_for_timeout(750)
   start=page.evaluate(read);assert not start['polys'] and start['n']==12 and not start['links'];assert start['scrollY']==0
@@ -35,6 +41,8 @@ with sync_playwright() as p:
   page.screenshot(path=f'/tmp/nemix-qa-full-{w}.png',full_page=True)
   assert len(end['links'])==2 and all(z[1]>=44 and z[2]>=44 for z in end['links']) and not(end['over']) and not errors
   assert end['residents']>0
+  assert page.evaluate('window.partialRoadSeen===true')
+  assert page.locator('#routes [data-builder]').count()>0
   drill=page.get_by_role('button',name='Run a maintenance drill in Living Mind')
   drill.click()
   page.wait_for_function("""() => ['requested','repairing','restored'].includes(document.querySelector('[data-exhibit=mind] button').dataset.service)""")

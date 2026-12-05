@@ -55,3 +55,6 @@ a.terminal:hover,a.terminal:focus-visible{outline:2px solid var(--t);outline-off
 .terminal.compact strong{font-size:17px}
 .terminal.compact small{font-size:9.5px;line-height:1.22}
 .terminal.compact .sigil{width:16px;height:16px;right:6px;top:17px;opacity:.72}
+.roadbed{transition:stroke-dashoffset .10s linear,stroke .18s ease}
+.bedlight{transition:opacity .20s ease}
+@media(prefers-reduced-motion:reduce){.roadbed,.bedlight{transition:none}}
