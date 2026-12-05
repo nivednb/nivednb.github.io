@@ -98,6 +98,9 @@ export function createLinkworks(world){
   world._physicalNetworkSize=-1;
   const worker=world.agents[order.agent];
   worker.x=b.x;worker.y=b.y;worker.streetWorking=false;
+  // Bring the paving tools back to the work crew's starting point. The
+  // ordinary route walker now chooses from the newly connected network.
+  worker.task={kind:'street-return',source:b.id,target:a.id,phase:'deliver',route:[]};
   if(order.reclaimed)world.salvage.use(world,worker,order.reclaimed,b.id,'street');
   world.events.push({...order,tick:world.tick,type:'street-paved'});
   return true;

@@ -1,4 +1,4 @@
-import {createWorld,project} from './world.mjs?rev=streets1';
+import {createWorld,project} from './world.mjs?rev=streets2';
 import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
 import {applyScroll} from './pacing.mjs?rev=crew1';
 import {createAssembly,assemblyPose} from './assembly.mjs?rev=streets1';
@@ -8,7 +8,7 @@ import {createRenewal,servicePhase} from './renewal.mjs';
 
 import {routeGeometry} from './route-work.mjs';
 
-import {createLinkworks} from './linkworks.mjs';
+import {createLinkworks} from './linkworks.mjs?rev=streets2';
 import {planMounts} from './mount-layout.mjs';
 
 const svg=document.querySelector('#city');
