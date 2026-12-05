@@ -1,0 +1,43 @@
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const engine=process.argv[2]||'chromium';
+const url=process.env.NEMIX_URL||'http://127.0.0.1:8790/';
+const stem=process.env.SCREENSHOT_PREFIX||'/tmp/nemix-salvage-';
+(async()=>{let b=await (engine==='webkit'?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined}));
+try{
+ const small=process.argv[3]!=='tablet';
+ const p=await b.newPage({viewport:small?{width:375,height:667}:{width:800,height:1100},hasTouch:small});
+ const errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(url);
+ await p.waitForFunction(()=>document.querySelectorAll('#workers [data-worker]').length===12);
+ assert.equal(await p.locator('#material-yard [data-material-yard],#routes [data-route]').count(),0);
+ await p.mouse.wheel(0,24);
+ await p.waitForFunction(()=>document.querySelectorAll('#station-controls a').length===2,{},{timeout:20000});
+ assert.equal(await p.locator('button').count(),0);
+ const gates=await p.locator('#station-controls a').evaluateAll(nodes=>nodes.map(n=>({w:n.offsetWidth,h:n.offsetHeight,display:getComputedStyle(n.querySelector('small')).display})));
+ assert(gates.every(x=>x.h>=44&&x.display===(small?'none':'block')));
+ if(small)assert(gates.every(x=>x.w<=120));
+ await p.evaluate(()=>{window.salvageEvidence={};window.salvageWatch=setInterval(()=>{
+  const s=window.salvageEvidence;
+  const source=document.querySelector('#material-yard [data-waiting=true]');
+  const carrier=document.querySelector('#workers [data-material=returning]');
+  const store=[...document.querySelectorAll('#material-yard [data-stock]')].find(x=>+x.dataset.stock>0);
+  const outbound=document.querySelector('#workers [data-material=reused]');
+  if(source)s.source=source.dataset.materialYard;
+  if(carrier)s.carrier=carrier.dataset.worker;
+  if(store)s.depot=store.dataset.materialYard;
+  if(outbound)s.reusedCarrier=outbound.dataset.worker;
+ },40)});
+ await p.mouse.wheel(0,500);
+ await p.waitForTimeout(300);
+ const start=await p.evaluate(()=>scrollY);
+ await p.waitForFunction(()=>window.salvageEvidence.carrier&&window.salvageEvidence.depot&&/[1-9][0-9]*\/[1-9][0-9]* SALVAGE REUSED/.test(document.querySelector('#construction-count').textContent),{},{timeout:60000});
+ const q=await p.evaluate(()=>{clearInterval(salvageWatch);return {scroll:scrollY,evidence:salvageEvidence,status:document.querySelector('#construction-count').textContent};});
+ assert.equal(q.scroll,start);
+ assert.equal(await p.locator('#station-controls a').count(),2);
+ assert.deepEqual(errors,[]);
+ await p.screenshot({path:stem+engine+(small?'-phone':'-tablet')+'.png'});
+ console.log(JSON.stringify({gates,...q}));
+}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

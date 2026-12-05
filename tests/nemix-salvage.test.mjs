@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createWorld,project} from '../nemix-preview/world.mjs';
+test('an original worn module reaches a depot and is attributed to later work',()=>{
+ const world=createWorld();
+ world.pageFrame={start:-560,end:1500,attempted:new Set(),project};
+ for(let i=0;i<50;i++)world.step();
+ assert.equal(world.salvage.recovered,0);
+ world.visibleLimit=12;world.expansionLimit=13;for(let i=0;i<1700;i++)world.step();
+ world.visibleLimit=world.expansionLimit=28;for(let i=0;i<1200;i++)world.step();
+ const candidates=world.facilities.filter(f=>f.project&&f.type!=='storage'&&world.operational(f));
+ for(const f of candidates.slice(0,8))world.salvage.retire(world,{type:'renewal',facility:f.id,unit:2,agent:0});
+ assert.equal(world.salvage.recovered,0);
+ for(let i=0;i<5500&&!world.salvage.reused;i++)world.step();
+ assert(world.salvage.reused>=1);
+ const reused=world.events.find(e=>e.type==='salvage-reused');
+ const timeline=world.events.filter(e=>e.token===reused.token);
+ assert.deepEqual(timeline.map(e=>e.type),['salvage-retired','salvage-collected','salvage-recovered','salvage-loaded','salvage-reused']);
+ assert.equal(timeline[2].facility,timeline[3].facility);
+ assert.equal(world.facilities[timeline[2].facility].type,'storage');
+ assert(['construction','exhibit','expansion','repair'].includes(reused.kind));
+ assert(timeline.every(e=>e.source===timeline[0].facility));
+ assert(timeline.every((e,i)=>!i||timeline[i-1].tick<=e.tick));
+});

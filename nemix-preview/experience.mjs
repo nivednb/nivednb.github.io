@@ -1,4 +1,4 @@
-import {createWorld,project} from './world.mjs?rev=renewal1';
+import {createWorld,project} from './world.mjs?rev=salvage1';
 import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
 import {applyScroll} from './pacing.mjs?rev=crew1';
 import {createAssembly,assemblyPose} from './assembly.mjs?rev=renewal1';
@@ -15,6 +15,7 @@ const entranceLayer=document.querySelector('#entrances');
 const stationLayer=document.querySelector('#station-controls');
 const guides=document.querySelector('#work-guides');
 const workerLayer=document.querySelector('#workers');
+const salvageLayer=document.querySelector('#material-yard');
 const genesis=document.querySelector('#genesis');
 const main=document.querySelector('main');
 const status=document.querySelector('#build-status');
@@ -25,7 +26,9 @@ const chapter=document.querySelector('.genesis-copy .overline');
 
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const world=createWorld();
-const renewal=createRenewal(), takingApart=new Map();
+const renewal=createRenewal(), takingApart=new Map(), materialYards=new Map();
+const materialDirty=new Set();
+let displayedRecovered=-1,displayedReused=-1;
 let renewed=0,lastRenewed=-1,sceneTop=0,renderedTop=0;
 const ns='http://www.w3.org/2000/svg';
 const panelSpecs={
@@ -44,6 +47,7 @@ let readTo=world.events.length, layoutDirty=true, geometryDirty=true;
 let plan,renderedHeight=0,sceneBottom=0,available=0,last=0;
 let ready=new Set();
 let actualFirstFrame=true,lastPrune=0,lastPaint=-Infinity;
+world.reclaimCrewAvailable=id=>!assembly.working.has(id);
 const historyTypes=new Set(['physical-placement','foundation','birth','build','complete','exhibit-build','annex-operational','blueprint-decision']);
 
 function viewport(){
@@ -76,7 +80,7 @@ function installedStage(id){
 const assembly=createAssembly({
  still:()=>reduced.matches,
  active:job=>{
-  if(job.facility>=world.visibleLimit)return false;
+  if(job.facility>=world.visibleLimit||world.agents[job.agent]?.task?.kind==='salvage')return false;
   const f=world.facilities[job.facility],first=job.events[0].unit;
   if(job.type==='road'){
    const road=job.events[0];
@@ -140,6 +144,11 @@ const assembly=createAssembly({
  }
 });
 function applyEvent(e){
+ if(e.type.startsWith('salvage-')){
+  materialDirty.add(e.facility);
+  if(e.depot!==undefined)materialDirty.add(e.depot);
+  return;
+ }
  if(e.type==='physical-placement'){routes.set(e.facility,e);return}
  if(e.type==='build'||e.type==='exhibit-build'||e.type==='repair'){
   const f=world.facilities[e.facility];
@@ -197,6 +206,30 @@ function drawRoads(){
  }
  if(expanded)resizeScene();
 }
+function renderMaterialYards(){
+ for(const id of materialDirty){
+  const facility=world.facilities[id];
+  const pending=world.salvage.atSite(id),stored=world.salvage.atDepot(id);
+  let group=materialYards.get(id);
+  if(!facility||id>=world.visibleLimit||(!pending&&!stored)){
+   if(group){group.remove();materialYards.delete(id);}
+   continue;
+  }
+  if(!group){
+   group=document.createElementNS(ns,'g');
+   const [x,y]=project(facility.x,facility.y);
+   group.setAttribute('transform',`translate(${points(x+18)} ${points(y+9)})`);
+   group.dataset.materialYard=id;salvageLayer.append(group);materialYards.set(id,group);
+  }
+  group.dataset.waiting=String(pending);
+  group.dataset.stock=String(stored);
+  let diamonds='';
+  for(let i=0;i<Math.min(3,stored+(pending?1:0));i++)
+   diamonds+=`M${i*8} 0l5 -3 5 3 -5 3Z`;
+  group.innerHTML=`<path d="${diamonds}" fill="#c0ed8f" stroke="#181c1b" stroke-width="1"/>`;
+ }
+ materialDirty.clear();
+}
 function updateNarrative(){
  if(world.visibleLimit<=1)return;
  const phase=ready.size===2?'open':laidRoads.size?'building':'surveying';
@@ -208,9 +241,15 @@ function updateNarrative(){
   narrative.textContent=phase==='open'?'The entrances are open. Crews keep the city running.':phase==='building'?'The pioneers are laying roads and building the entrances.':'The pioneers are tracing the first roads.';
   displayedPhase=phase;
  }
- if(laidRoads.size!==displayedRouteCount||renewed!==lastRenewed){
+  const recovered=world.salvage.recovered,reused=world.salvage.reused;
+ if(laidRoads.size!==displayedRouteCount||renewed!==lastRenewed||recovered!==displayedRecovered||reused!==displayedReused){
   counter.textContent=laidRoads.size?(`${String(laidRoads.size).padStart(2,'0')} ROUTES LAID`):'FRONTIER UNLOCKED';
   if(renewed)counter.textContent+=` · ${renewed} MODULE${renewed===1?'':'S'} RENEWED`;
+  if(recovered){
+   counter.textContent+=` · ${reused}/${recovered} SALVAGE REUSED`;
+   if(displayedRecovered<=0)narrative.textContent='Crews return worn parts to depots for the next job.';
+  }
+  displayedRecovered=recovered;displayedReused=reused;
   displayedRouteCount=laidRoads.size;lastRenewed=renewed;
  }
 }
@@ -377,10 +416,14 @@ function drawWorkers(now){
    g.dataset.worker=a.id;g.dataset.crew=a.home===0?(a.id%3===0?'pioneer':'founder'):'resident';
    glow.setAttribute('r','6.5');glow.setAttribute('opacity','.23');
    core.setAttribute('r',a.home===0?'2.8':'2.2');
-   g.append(glow,core);workerLayer.append(g);
+   const crate=document.createElementNS(ns,'path');
+   crate.setAttribute('d','M6 -5l5 3v6l-5 3-5-3v-6ZM1 -2l5 3 5-3M6 1v6');
+   crate.setAttribute('class','salvage-crate');
+   crate.style.display='none';
+   g.append(glow,core,crate);workerLayer.append(g);
    const ink=a.home===0?'#ffe6b4':world.facilities[a.home].project==='pod'?'#f5b179':'#9aeadd';
    g.setAttribute('fill',ink);
-   worker={g,core,glow,x,y};workers.set(a.id,worker);
+   worker={g,core,glow,crate,x,y};workers.set(a.id,worker);
   }
   const factor=still||actualFirstFrame||job?1:.52;
   worker.x+=(x-worker.x)*factor;worker.y+=(y-worker.y)*factor;
@@ -394,6 +437,11 @@ function drawWorkers(now){
   }
   if(job?.type==='road'){
    visibleRoads.set(job.facility,pose.laid);
+  }
+  const material=!job&&(a.salvageToken?'returning':a.reclaimedCargo?.length?'reused':'');
+  if(worker.material!==material){
+   worker.material=material;worker.crate.style.display=material?'':'none';
+   if(material)worker.g.dataset.material=material;else delete worker.g.dataset.material;
   }
   const radius=job?(plan.scale<.67?'6.8':'5'):a.cargo||a.outputCargo?(plan.scale<.67?'6':'4.2'):a.home===0?(plan.scale<.67?'4.2':'2.8'):'2.8';
   if(radius!==worker.radius){worker.core.setAttribute('r',radius);worker.radius=radius;}
@@ -433,6 +481,9 @@ function drawWorkers(now){
    const [tx,ty]=job.target, size=job.type==='exhibit-build'||job.type==='renewal'?15:9;
    const service=job.type==='renewal'?servicePhase(pose.progress):null;
    if(service)mark.g.dataset.renewal=service;else delete mark.g.dataset.renewal;
+   if(service&&pose.progress>=.46&&!job.retired){
+    job.retired=true;world.salvage.retire(world,job.events[0]);
+   }
    const carry=pose.contact?1:.32+.68*(pose.progress/.59);
    mark.part.setAttribute('transform',`translate(${pose.contact?tx:x} ${pose.contact?ty:y}) scale(${carry}) translate(${-tx} ${-ty})`);
    const opacity=service?service==='dismantling'?Math.max(0,1-(pose.progress-.25)/.21):service==='rebuilding'?Math.min(1,(pose.progress-.68)/.31):0:pose.contact?.35+.61*Math.max(0,(pose.progress-.62)/.38):.78;
@@ -480,7 +531,7 @@ function frame(now){
  assembly.advance(now);
  if(geometryDirty||layoutDirty)updateWorld();
  if(now-lastPaint>=24||actualFirstFrame){
-  drawWorkers(now);drawRoads();lastPaint=now;
+  drawWorkers(now);drawRoads();renderMaterialYards();lastPaint=now;
  }
  updateNarrative();
  requestAnimationFrame(frame);
