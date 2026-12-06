@@ -42,10 +42,10 @@ const stem=process.env.SCREENSHOT_PREFIX||'/tmp/nemix-blue-';
  assert.equal(level.scroll,24);assert(+level.distance>=4.10);
  const gates=await p.locator('.gate').evaluateAll(nodes=>nodes.map(a=>{const r=a.getBoundingClientRect();return [r.height,!!a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),a.getAttribute('href')];}));
  assert(gates.every(x=>x[0]>=44&&x[1]));
- await p.evaluate(()=>{window.entryFrames=[];const track=()=>{const d=document.querySelector('#window').dataset;entryFrames.push([scrollY,+d.distance,+d.flowVelocity]);if(entryFrames.length<430)requestAnimationFrame(track);};requestAnimationFrame(track);});
+ await p.evaluate(()=>{window.entryFrames=[];const track=()=>{const d=document.querySelector('#window').dataset;entryFrames.push([scrollY,+d.distance,+d.flowVelocity,+d.nearStretch]);if(entryFrames.length<430)requestAnimationFrame(track);};requestAnimationFrame(track);});
  await p.evaluate(()=>scrollTo(0,Math.round((document.querySelector('#journey').scrollHeight-document.querySelector('#window').clientHeight)*.143)));
  if(!reduced){
-  await p.waitForFunction(()=>+document.querySelector('#window').dataset.flowEnergy>.49);
+  await p.waitForFunction(()=>+document.querySelector('#window').dataset.nearStretch>.55);
   await p.screenshot({path:stem+variant+'-moving.png'});
   await p.waitForFunction(()=>+document.querySelector('#window').dataset.distance<2.10);
   await p.waitForTimeout(650);
@@ -62,6 +62,10 @@ const stem=process.env.SCREENSHOT_PREFIX||'/tmp/nemix-blue-';
  const trace=await p.evaluate(()=>entryFrames);
  const approach=Math.max(...trace.map(x=>x[2])),depart=Math.min(...trace.map(x=>x[2]));
  assert(reduced?approach===0&&depart===0:approach>.75&&depart<-.64,{approach,depart});
+ const stretched=Math.max(...trace.map(x=>x[3]));
+ assert(reduced?stretched===0:stretched>.55);
+ await p.waitForFunction(()=>+document.querySelector('#window').dataset.nearStretch<.13,{}, {timeout:5000});
+
  if(variant==='phone'){
   const coords=await p.locator('#mind').evaluate(n=>[+n.dataset.anchorX,+n.dataset.anchorY]);
   await p.touchscreen.tap(...coords);
@@ -84,6 +88,6 @@ const stem=process.env.SCREENSHOT_PREFIX||'/tmp/nemix-blue-';
  const orbit=await state();assert(+orbit.skyParticles>=900);
  await p.screenshot({path:stem+variant+'-orbit.png'});
  assert.deepEqual(errors,[]);
- console.log({variant,loaded:home.blueprintState+'→'+orbit.blueprintState,bytes:orbit.blueprintBytes,home:home.distance,approach,depart,orbit:orbit.distance,relaysDispatched:orbit.relayTrips,gates});
+ console.log({variant,loaded:home.blueprintState+'→'+orbit.blueprintState,bytes:orbit.blueprintBytes,home:home.distance,approach,depart,stretched,orbit:orbit.distance,relaysDispatched:orbit.relayTrips,gates});
  }finally{await b.close();}
 })().catch(err=>{console.error(err);process.exit(1)});

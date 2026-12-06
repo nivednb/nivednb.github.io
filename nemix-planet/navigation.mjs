@@ -26,11 +26,22 @@ export function navigation(){
  const goal={...home};
  const axes=Object.fromEntries(Object.keys(home).map(key=>[key,{value:0,velocity:0}]));
  let touch=null;
+ const travel={progress:false,logZoom:false};
  const values=()=>Object.fromEntries(Object.entries(axes).map(([k,v])=>[k,v.value]));
- function set(key,value){goal[key]=clamp(value,...limits[key]);}
+ function set(key,value){
+  const next=clamp(value,...limits[key]);
+  // Once a substantial move starts, keep its longer acceleration profile
+  // until it settles. Tiny scrolls and fingertip corrections stay quick.
+  if(key in travel&&next!==goal[key]){
+   const axis=axes[key],error=next-axis.value;
+   travel[key]=axis.velocity*error>=0&&Math.abs(error)>(key==='progress'?.067:.23);
+  }
+  goal[key]=next;
+ }
  function start(pair,t){
   const current=values();
   for(const key of ['yaw','pitch','roll','logZoom']){set(key,current[key]);axes[key].velocity=0;}
+  travel.logZoom=false;
   touch={base:pair,initial:current,prior:{...goal},velocity:{},time:t};
  }
  function change(pair,t,w,h){
@@ -54,7 +65,15 @@ export function navigation(){
   set('progress',raw);
   for(const key in axes){
    if(still){axes[key]={value:goal[key],velocity:0};continue;}
-   const next=follow(axes[key],goal[key],Math.min(.075,Math.max(0,dt)),touch?17:key==='progress'?10:12);
+   const axis=axes[key],error=goal[key]-axis.value;
+   const reverses=key in travel&&axis.velocity*error<0;
+   let rate=touch?17:key==='progress'?10:12;
+   if(reverses)rate=16;
+   else if(travel[key]){
+    if(Math.abs(error)<.003&&Math.abs(axis.velocity)<.036)travel[key]=false;
+    else rate=key==='progress'?3.05:touch?7.8:5.7;
+   }
+   const next=follow(axis,goal[key],Math.min(.075,Math.max(0,dt)),rate);
    next.value=clamp(next.value,...limits[key]);
    axes[key]=next;
   }

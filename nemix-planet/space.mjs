@@ -26,7 +26,8 @@ export function lens(p,aspect,{yaw=0,pitch=0,roll=0,zoom=1}={},still=false){
  // Native scroll chooses the viewpoint. No clock or first-scroll cutscene.
  // Log distance gives the same perceived scale change at two very different distances.
  const outward=smooth((p-.34)/.65);
- const dive=still?0:smooth(p/.14)*(1-smooth((p-.148)/.20));
+ const entry=clamp(p/.14);
+ const dive=still?0:mix(smooth(entry),entry,.24)*(1-smooth((p-.148)/.20));
  const az=mix(.26,.64,outward)+yaw+.10*dive;
  const elev=clamp(mix(1.13,.77,outward)+pitch-.13*dive,.19,1.52);
  const at=[.09*dive,mix(openingTarget[1],.25,outward)+.027*dive,-.075*dive];

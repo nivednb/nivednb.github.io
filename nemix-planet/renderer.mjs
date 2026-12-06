@@ -1,4 +1,4 @@
-import {warpSample,warpGLSL,bandSlot} from './warp.mjs?v=flow6';
+import {warpSample,warpGLSL,bandSlot,stretchNear} from './warp.mjs?v=stretch8';
 const stride=9;
 const vertex=`
 attribute vec3 p;
@@ -13,7 +13,8 @@ uniform vec4 gust; // NDC xy, arrival time, strength
 uniform float time;
 uniform float wider;
 uniform vec2 entry; // closeness and optical travel
-uniform vec3 flow; // travel phase, shutter phase, energy
+#define AIR_STRETCH 0.28
+uniform vec4 flow; // travel phase, shutter phase, energy, geometric stretch
 varying vec4 col;
 varying vec3 streak;
 ${warpGLSL}
@@ -40,6 +41,7 @@ void main(){
   q=sampleNow.xyz;wrap=sampleNow.w;
  }
  vec3 r=q-eye;
+ if(veil||air>0.)r=nearStretch(r,forward,flow.w*(veil?1.:AIR_STRETCH));
  float z=dot(r,forward);
  vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
  vec2 aspect=vec2(optics.y/optics.x,1.);
@@ -136,7 +138,7 @@ function gpu(canvas,gl,base){
   for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
   gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
   gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
-  gl.uniform3f(u.flow,c.flow.phase,c.flow.shutter,c.flow.energy);
+  gl.uniform4f(u.flow,c.flow.phase,c.flow.shutter,c.flow.energy,c.stretch);
   draw(env,base.length/stride);
   if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
   draw(city,settled.length/stride);
@@ -181,7 +183,8 @@ function software(canvas,ctx,base){
      drift=warpSample(data[i],data[i+1],data[i+2],l,c.flow.phase,t);
      [x,y,z]=drift.p;
     }
-    const X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2];
+    let X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2];
+    if((veil||air)&&c.stretch>.004)[X,Y,Z]=stretchNear([X,Y,Z],c.forward,c.stretch,veil?1:.28);
     const facing=-(x*X+y*Y+z*Z)/(r*Math.hypot(X,Y,Z));
     if(!space&&!veil&&facing<(air?-.25:-.03))continue;
     let mask=1;
@@ -213,7 +216,7 @@ function software(canvas,ctx,base){
     put(left,top,red,green,blue,amount);
     if(veil&&c.flow.energy>.06){
      const old=warpSample(data[i],data[i+1],data[i+2],l,c.flow.shutter,t-.047);
-     const [a,b,z]=old.p;const rx=a-c.eye[0],ry=b-c.eye[1],rz=z-c.eye[2];
+     const [a,b,z]=old.p;const [rx,ry,rz]=stretchNear([a-c.eye[0],b-c.eye[1],z-c.eye[2]],c.forward,c.stretch);
      const zz=rx*c.forward[0]+ry*c.forward[1]+rz*c.forward[2];
      if(Math.abs(old.u-drift.u)<.54&&zz>.13){
       const U=(rx*c.right[0]+ry*c.right[1]+rz*c.right[2])*c.fx/zz;

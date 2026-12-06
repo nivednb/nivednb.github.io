@@ -26,7 +26,7 @@ test('pinch is multiplicative, twist rolls the projected world, and taking over 
  nav.start(base,100);
  nav.change({...base,length:106,angle:.45,x:98,y:223},136,375,667);
  let n;
- for(let i=0;i<14;i++)n=nav.step(.030,0,false);
+ for(let i=0;i<24;i++)n=nav.step(.030,0,false);
  assert(n.zoom>1.45&&n.roll>.33&&n.yaw>.12&&n.pitch>.03);
  const sample=[.6,3.55,.29];
  assert.notDeepEqual(cameraPoint(sample,lens(0,375/667,{...n,roll:0})),cameraPoint(sample,lens(0,375/667,n)));

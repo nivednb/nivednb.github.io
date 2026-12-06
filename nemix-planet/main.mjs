@@ -1,9 +1,9 @@
-import {navigation,geometry} from './navigation.mjs?v=blueprint7';
+import {navigation,geometry} from './navigation.mjs?v=stretch8';
 import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
-import {makeWarp,spawnWarp} from './warp.mjs?v=flow6';
-import {landscape,interspace,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=blueprint7';
+import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
+import {landscape,interspace,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=stretch8';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=blueprint7';
+import {renderer} from './renderer.mjs?v=stretch8';
 
 const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
@@ -222,6 +222,7 @@ function render(now){
  camera=lens(view.progress,cssSize.w/cssSize.h,view,reduced.matches);
  camera.flow=warp(camera,dt*.001,reduced.matches);
  camera.rush=camera.flow.energy*(1-camera.outward);
+ camera.stretch=clamp(Math.abs(camera.flow.speed)*.72)*(1-camera.outward);
  scene.style.setProperty('--passage',camera.rush.toFixed(3));
  simulation.advance(now,ready?authorization(pixels,raw):0,ready?raw:0);
  const quality=rendererState.mode==='canvas'?(small?6:5):small?(camera.outward>.74?3:2):1;
@@ -237,7 +238,7 @@ function render(now){
   scene.dataset.roads=simulation.shownRoads.size;scene.dataset.crew=simulation.world.agents.filter(a=>a.home<simulation.world.visibleLimit).length;
   scene.dataset.time=time.toFixed(2);scene.dataset.distance=camera.d.toFixed(3);
   scene.dataset.dive=camera.dive.toFixed(3);scene.dataset.rush=camera.rush.toFixed(3);
-  scene.dataset.flowVelocity=camera.flow.speed.toFixed(3);scene.dataset.flowEnergy=camera.flow.energy.toFixed(3);
+  scene.dataset.flowVelocity=camera.flow.speed.toFixed(3);scene.dataset.flowEnergy=camera.flow.energy.toFixed(3);scene.dataset.nearStretch=camera.stretch.toFixed(3);
   scene.dataset.zoom=view.zoom.toFixed(3);scene.dataset.yaw=view.yaw.toFixed(3);scene.dataset.roll=view.roll.toFixed(3);
   scene.dataset.brushStrength=brush.strength.toFixed(2);scene.dataset.navigating=navigatorModel.active?'1':'0';
   scene.dataset.authorized=simulation.world.visibleLimit;scene.dataset.reused=simulation.world.salvage.reused;

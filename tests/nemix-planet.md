@@ -81,3 +81,15 @@ distance path. Pinch works on a logarithmic zoom scale, while a two-finger pan
 and twist control orientation. A second finger immediately cancels brush
 input; inertia can be interrupted with a new gesture. Colony state persists
 across navigation and does not depend on camera distance.
+
+## Variable acceleration and near-field stretch
+
+The motion study used the original chat's Fly inward / Fly outward demo for
+pacing and Josh Puckett's Wormhole for the depth cue. Large movements now
+build speed for longer; short moves still follow a quicker response, and a
+change in direction temporarily uses faster damping. The shape itself is
+deformed before projection: nearby sheets stretch along the direction of
+travel and expand sideways by a different amount. The same transform is used
+for the heads and their previous positions, and affects neither distant
+particles nor the built structures. It is not a screen zoom or a trail-only
+effect. Both render paths follow the same depth envelope.

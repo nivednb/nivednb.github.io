@@ -1,4 +1,4 @@
-import {TAU,clamp,smooth,mix,unit,cross,rnd,point} from './space.mjs';
+import {TAU,clamp,smooth,mix,unit,cross,rnd,point,dot} from './space.mjs';
 
 // Tunnel-local samples. The axis is anchored to the polar world, not the
 // screen or the current camera. Signed flow moves the samples themselves.
@@ -42,17 +42,37 @@ export function makeWarp(){
   const approach=before?Math.log(before/c.d)/dt:0;
   let target=clamp(approach*1.28,-2.38,2.38);
   if(c.rush>.08&&Math.abs(target)>.025)target=clamp(target+Math.sign(target)*c.rush*.33,-2.55,2.55);
-  const inertia=1-Math.exp(-dt*11);
+  const inertia=1-Math.exp(-dt*8.15);
   speed=mix(speed,target,inertia);
   phase+=speed*dt;
   const energy=clamp(Math.abs(speed)*.56+c.rush*.26);
   return {phase,speed,energy,shutter:phase-speed*.047};
  };
 }
+export const STRETCH_NEAR=.18,STRETCH_FAR=3.30;
+export const AXIAL_STRETCH=.46,RADIAL_STRETCH=1.19;
+// Geometry deformation rather than a motion blur. At high speed nearby
+// sheets widen and stretch in depth; no position beyond this envelope moves.
+export function stretchNear(ray,forward,amount,weight=1){
+ const depth=dot(ray,forward);
+ if(depth<=0||depth>=STRETCH_FAR||amount<=0)return ray;
+ const f=(1-smooth((depth-STRETCH_NEAR)/(STRETCH_FAR-STRETCH_NEAR)))*clamp(amount)*weight;
+ return ray.map((value,i)=>{
+  const axial=forward[i]*depth;
+  return axial*(1+AXIAL_STRETCH*f)+(value-axial)*(1+RADIAL_STRETCH*f);
+ });
+}
 // Generate constants from the JS definition so WebGL and Canvas use the same
 // world geometry and actual speed bands. They differ only in rasterization.
 const vec=a=>'vec3('+a.map(n=>n.toFixed(7)).join(',')+')';
 export const warpGLSL=`
+vec3 nearStretch(vec3 ray,vec3 direction,float amount){
+ float z=dot(ray,direction);
+ if(z<=0.||z>=${STRETCH_FAR.toFixed(2)}||amount<=0.)return ray;
+ float local=(1.-smoothstep(${STRETCH_NEAR},${STRETCH_FAR.toFixed(2)},z))*min(amount,1.);
+ vec3 axial=direction*z;
+ return axial*(1.+${AXIAL_STRETCH}*local)+(ray-axial)*(1.+${RADIAL_STRETCH}*local);
+}
 const vec3 wOrigin=${vec(WARP_ORIGIN)};
 const vec3 wAxis=${vec(WARP_AXIS)};
 const vec3 wRight=${vec(WARP_RIGHT)};
