@@ -55,11 +55,15 @@ const stem=process.env.SCREENSHOT_PREFIX||'/tmp/p-';
  const s3=await state();
  assert(s3.scroll===s2.scroll&&+s3.time>+s2.time&&+s3.installed>=+s2.installed);
  await p.waitForFunction(()=>+document.querySelector('#window').dataset.relayDeliveries===6,{}, {timeout:54000});
+  const firstOrbit=await state();
+ assert.equal(firstOrbit.relays,'2');
+ await p.waitForFunction(()=>{const d=document.querySelector('#window').dataset;return +d.surveysHome>0&&+d.kitsHome>0;},{},{timeout:20000});
  const orbit=await state();
+ assert.equal(await p.locator('#step-text').textContent(),'TWO-WAY TRAFFIC');
  assert.equal(orbit.scroll,s2.scroll);assert.equal(orbit.relays,'2');
  await p.screenshot({path:stem+which+'-04.png'});
  if(which==='webkit'){
-  await p.waitForFunction(()=>+document.querySelector('#window').dataset.relaysServiced>0,{}, {timeout:30000});
+  await p.waitForFunction(()=>{const d=document.querySelector('#window').dataset;return +d.relaysServiced>0&&+d.guidedTrips>0;},{},{timeout:30000});
   assert.equal((await state()).scroll,orbit.scroll);
  }
  await p.evaluate(()=>window.scrollTo(0,0));

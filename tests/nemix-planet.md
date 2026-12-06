@@ -15,3 +15,13 @@ courier's arrival and assembly. After commissioning, crews return with service
 deliveries as the beacon runs low, even if scroll stays still. Settled relays are batched alongside
 the old geometry and use the exact same wave shader or software projection.
 There are no decorative ships, new screens or simulation backends.
+
+## Return legs
+
+Once commissioned, the Lookout packs a route survey and the Lantern converts
+its separately budgeted spare stock into a repair kit. Neither affects the
+basin before the same courier returns to its depot. A received survey temporarily
+reduces travel time for new dispatches on either route; a received kit supplies
+protective coats consumed by the ordinary wear loop at the Lantern's depot.
+The bright return trails carry that specific cargo, and the receiving depot
+emits a world-space particle wave on arrival.

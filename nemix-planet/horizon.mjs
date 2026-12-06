@@ -3,8 +3,8 @@ import {R,TAU,clamp,smooth,mix,dot,unit,height,local,surface,point,rnd,palette} 
 // Each relay is further down the hemisphere, not a rescaled copy of the core.
 // One is a low aperture facing the basin; the other is a three-tower workshop.
 const plans=[
- {id:'lookout',project:'mind',site:[-1.62,3.54],permit:.58,ink:palette.mind},
- {id:'lantern',project:'pod',site:[3.02,1.96],permit:.73,ink:palette.pod}
+ {id:'lookout',project:'mind',site:[-1.62,3.54],permit:.58,ink:palette.mind,returnInk:[.61,.91,1],product:'survey'},
+ {id:'lantern',project:'pod',site:[3.02,1.96],permit:.73,ink:palette.pod,returnInk:[1,.77,.46],product:'kit'}
 ];
 const band=(n,h)=>n.map(v=>v*(R+height(n)+h));
 export function arc(from,to){
@@ -49,8 +49,8 @@ function roadPoints(site,progress,to,quality){
 }
 export function horizon(world,settled,available){
  const sites=plans.map(spec=>({...spec,models:[0,1,2].map(n=>architecture(spec,n)),stage:0,laid:false,permitGranted:false,end:0,charge:0}));
- let launched=0,delivered=0,repaired=0,serial=0,stamp=0,cache,cacheStamp=-1,cacheQ=0,last=null;
- const record=(site,type,job)=>world.events.push({type:'horizon-'+type,tick:world.tick,relay:site.id,trip:job.id,agent:job.worker.id,depot:job.depot.id,unit:job.unit,kind:job.kind});
+ let launched=0,delivered=0,repaired=0,serial=0,stamp=0,surveys=0,kits=0,guided=0,forecastUntil=0,cache,cacheStamp=-1,cacheQ=0,last=null;
+ const record=(site,type,job)=>world.events.push({type:'horizon-'+type,tick:world.tick,relay:site.id,trip:job.id,agent:job.worker.id,depot:job.depot.id,unit:job.unit,kind:job.kind,payload:job.payload??null,guided:job.guided??false,stock:job.stock});
  const active=id=>sites.some(s=>s.job?.worker.id===id);
  function dispatch(s,now){
   if(s.job||now<s.end||!s.permitGranted||s.stage===3&&s.charge>.81)return;
@@ -67,15 +67,18 @@ export function horizon(world,settled,available){
    s.from=local(depot.x,depot.y);
    s.path=arc(surface(...s.from),surface(...s.site));
   }
-  const trip={id:++serial,kind,unit,worker,depot,start:now,pickup:620,travel:unit===0?2300:1620,
-   assemble:unit===0?1230:850,origin:local(worker.x,worker.y),loaded:false,delivered:false,
-   stock:unit===0?2:1};
+  const assisted=now<forecastUntil;
+  // Lantern gets an additional unit precisely when it can turn it into a kit.
+  const stock=unit===0||s.product==='kit'&&unit===2?2:1;
+  const trip={id:++serial,kind,unit,worker,depot,start:now,pickup:620,
+   travel:(unit===0?2300:1620)*(assisted?.77:1),guided:assisted,
+   assemble:unit===0?1230:850,origin:local(worker.x,worker.y),loaded:false,delivered:false,stock};
   if(depot.stock-(world.reserved.get(depot.id)??0)<trip.stock+1)return;
   // Debit stock once when allocating a trip. It cannot be allocated by the
   // core again while the courier walks over to pick it up.
   depot.stock-=trip.stock;world.consumed+=trip.stock;world.dirtyDemand.add(depot.id);
   worker.streetWorking=true;
-  s.job=trip;launched++;record(s,'assigned',trip);
+  s.job=trip;launched++;if(assisted)guided++;record(s,'assigned',trip);
  }
  function advance(now,progress){
   const dt=last===null?0:Math.min(96,Math.max(0,now-last));last=now;
@@ -91,12 +94,30 @@ export function horizon(world,settled,available){
    if(t>=end&&!j.delivered){
     j.delivered=true;
     if(j.kind==='build'){s.stage++;delivered++;}else repaired++;
-    if(s.stage===3)s.charge=1;
     s.lastArrival=now;stamp++;record(s,j.kind==='build'?'installed':'serviced',j);
+    if(s.stage===3){
+     s.charge=1;
+     // The new relay can now turn power into a survey, or the second
+     // charged supply unit into a physical maintenance kit.
+     j.payload=s.product;
+     record(s,'packed',j);
+    }
    }
    if(t>=end+j.travel){
     j.worker.x=j.depot.x;j.worker.y=j.depot.y;j.worker.streetWorking=false;
     record(s,'returned',j);
+    if(j.payload){
+     s.lastReceived=now;
+     if(j.payload==='survey'){
+      surveys++;
+      forecastUntil=now+14500;
+     }else{
+      kits++;
+      // The core's normal wear loop consumes these coats instead of HP.
+      j.depot.preventiveCoats=(j.depot.preventiveCoats??0)+6;
+     }
+     record(s,'received',j);
+    }
     s.job=null;
     s.end=now+(s.stage===3?2500:470);
    }
@@ -125,6 +146,19 @@ export function horizon(world,settled,available){
      point(out,surface(s.site[0]+Math.cos(angle)*r,s.site[1]+Math.sin(angle)*r,.24),s.ink,1.8,fade*.9,2);
     }
    }
+   const reception=now-(s.lastReceived??-5000);
+   if(reception<2480){
+    // A real delivery launches a ground wave from the receiving depot, not
+    // from a screen-space origin. Both bands travel with the planet.
+    for(let i=0;i<56;i++){
+     const branch=i%2,angle=i/56*TAU+branch*.4;
+     const t=clamp((reception-branch*170)/2280);
+     if(t<=0||t>=1)continue;
+     const radius=.07+t*(branch?.91:.66),lift=.09+Math.sin(Math.PI*t)*.13;
+     const p=surface(s.from[0]+Math.cos(angle)*radius,s.from[1]+Math.sin(angle)*radius,lift);
+     point(out,p,branch?s.returnInk:palette.light,1.1+(1-t)*2.1,(1-t)**1.55,3);
+    }
+   }
    const j=s.job;if(!j)continue;
    const elapsed=now-j.start,arrival=j.pickup+j.travel,departure=arrival+j.assemble;
    const outgoing=elapsed<arrival, dwell=elapsed>=arrival&&elapsed<departure;
@@ -149,13 +183,18 @@ export function horizon(world,settled,available){
     for(let i=1;i<=27;i++){
      const p0=clamp(progress-dir*i*.007);
      const trail=s.path(p0,.105+.28*Math.sin(p0*Math.PI));
-     point(out,trail,s.ink,3.15-i*.07,.76-i*.024,3);
+     const payload=!outgoing&&j.payload;
+     point(out,trail,payload&&i%3!==0?s.returnInk:s.ink,(payload?4.25:3.15)-i*.073,.76-i*.022,3);
+     if(payload&&i<17&&i%3===0){
+      const offset=trail.map((v,k)=>v+Math.cos(i*1.6+k*2.4+now*.026)*.038);
+      point(out,offset,palette.light,2.1,.71-i*.027,3);
+     }
     }
    }
-   point(out,pos,s.ink,6.1,1,3);
+   point(out,pos,!outgoing&&!dwell&&j.payload?s.returnInk:s.ink,6.1,1,3);
    point(out,pos,palette.light,3.5,1,3);
   }
   return cache;
  }
- return {advance,draw,active,sites,get launched(){return launched;},get delivered(){return delivered;},get repaired(){return repaired;}};
+ return {advance,draw,active,sites,get launched(){return launched;},get delivered(){return delivered;},get repaired(){return repaired;},get surveys(){return surveys;},get kits(){return kits;},get guided(){return guided;}};
 }

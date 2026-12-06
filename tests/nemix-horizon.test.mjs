@@ -37,3 +37,40 @@ test('both relays commission and keep receiving service without further scrollin
  assert(c.remote.sites.every(s=>s.laid&&s.stage===3));
  assert(c.points(82000).extension.length>0);
 });
+
+test('returned surveys change dispatch and outbound kit stock pays for real wear protection',()=>{
+ const c=city();
+ let sawSurvey=false,sawKit=false,sawGuidance=false,sawCoatSpent=false,kitDepot=null,previous=0,woreAt=Infinity;
+ for(let i=0;i<2400;i++){
+  const p=i<350?.08:1;
+  c.advance(i*34,authorization(p*1300,p),p);
+  const remote=c.remote;
+  const kit=remote.sites.find(s=>s.product==='kit');
+  const current=kit.depot?.preventiveCoats??0;
+  if(remote.kits&&current<previous)sawCoatSpent=true;
+  previous=current;
+  if(remote.surveys&&!sawSurvey){
+   const received=c.world.events.find(e=>e.type==='horizon-received'&&e.payload==='survey');
+   assert(received);
+   assert(c.world.events.some(e=>e.trip===received.trip&&e.type==='horizon-packed'&&e.agent===received.agent));
+   sawSurvey=true;
+  }
+  if(remote.kits&&!sawKit){
+   const received=c.world.events.find(e=>e.type==='horizon-received'&&e.payload==='kit');
+   assert(received);
+   assert(c.world.events.some(e=>e.trip===received.trip&&e.type==='horizon-assigned'&&e.stock===2));
+   assert(current>=6);
+   kitDepot=received.depot;
+   woreAt=i;
+   sawKit=true;
+  }
+  if(sawSurvey&&remote.guided&&!sawGuidance){
+   const job=remote.sites.map(s=>s.job).find(j=>j?.guided);
+   assert(job&&job.travel<(job.unit===0?2300:1620));
+   sawGuidance=true;
+  }
+ }
+ assert(sawSurvey&&sawKit&&sawGuidance&&sawCoatSpent);
+ assert.equal(kitDepot,c.remote.sites.find(s=>s.product==='kit').depot.id);
+ assert(woreAt<2000);
+});

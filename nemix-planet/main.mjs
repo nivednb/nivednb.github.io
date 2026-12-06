@@ -1,5 +1,5 @@
 import {landscape,lotus,lens,cameraPoint,facilityPoint,surface,clamp,smooth,mix} from './space.mjs';
-import {city,authorization} from './civilization.mjs?v=orbit2';
+import {city,authorization} from './civilization.mjs?v=return3';
 import {renderer} from './renderer.mjs';
 
 const doc=document.documentElement;
@@ -54,7 +54,10 @@ function labels(p){
  }
  if(phase===2){
   const count=simulation.remote.sites.filter(s=>s.stage===3).length;
-  const label=count===0?'IN ORBIT':count===1?'1 RELAY LIVE':'2 RELAYS LIVE';
+  const {surveys,kits}=simulation.remote;
+  const label=surveys&&kits?'TWO-WAY TRAFFIC':count===0?'IN ORBIT':count===1?'1 RELAY LIVE':'2 RELAYS LIVE';
+  const narrative=surveys&&kits?'Surveys chart the next flight. Repair kits keep the basin working.':stories[2][2];
+  if(el('chapter-line').textContent!==narrative)el('chapter-line').textContent=narrative;
   if(el('step-text').textContent!==label)el('step-text').textContent=label;
  }
  if((simulation.stages.get('foundation')??0)>=2&&el('author').textContent!=='A WORLD BY NIVED NB')el('author').textContent='A WORLD BY NIVED NB';
@@ -149,6 +152,9 @@ function render(now){
   scene.dataset.relayTrips=simulation.remote.launched;
   scene.dataset.relayDeliveries=simulation.remote.delivered;
   scene.dataset.relaysServiced=simulation.remote.repaired;
+  scene.dataset.surveysHome=simulation.remote.surveys;
+  scene.dataset.kitsHome=simulation.remote.kits;
+  scene.dataset.guidedTrips=simulation.remote.guided;
   scene.dataset.installed=[...simulation.built.values()].reduce((n,s)=>n+s.size,0);
  }
 }
