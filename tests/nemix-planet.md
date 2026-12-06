@@ -62,3 +62,22 @@ the grain's earlier 3D position, not a row of identical radial lines. Near
 plane and wrap fades retain the sense of an open tunnel. The same field and
 velocity constants drive WebGL and Canvas, with reduced-motion suppressing
 the transport.
+
+## Asset blueprints and gesture-driven travel
+
+[Kenney Space Kit 1.0](https://opengameart.org/content/space-kit), license
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), supplies
+`satelliteDishLarge.obj`, `buildingOpen.obj`, and `stationLarge.obj`.
+The original archive license was checked. To rebuild, run
+`python scripts/bake-nemix.py space-kit-1.0.zip`. Only the three baked surface
+buffers (21,528 bytes total), not the source archive, are fetched by the visitor.
+The observatory and workshop landmarks and the remote relay module use those
+points. Other existing shapes retain their native blueprints and are also the
+fallback for network failure. The simulation owns when any part is installed.
+Genesis traces a particle ring from the real cumulative bytes, without a minimum display time.
+
+There is no timed dive. Physical scroll sets the target on a logarithmic
+distance path. Pinch works on a logarithmic zoom scale, while a two-finger pan
+and twist control orientation. A second finger immediately cancels brush
+input; inertia can be interrupted with a new gesture. Colony state persists
+across navigation and does not depend on camera distance.

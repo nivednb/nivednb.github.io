@@ -1,4 +1,4 @@
-import {horizon} from './horizon.mjs?v=frontier4';
+import {horizon} from './horizon.mjs?v=blueprint7';
 import {createWorld,project} from '../nemix-preview/world.mjs?rev=matter1';
 import {createAssembly,assemblyPose} from '../nemix-preview/assembly.mjs?rev=matter1';
 import {createRenewal,servicePhase} from '../nemix-preview/renewal.mjs';
@@ -13,9 +13,23 @@ const history=new Set(['physical-placement','birth','build','complete','exhibit-
 function colorOf(f){
  return f.project==='mind'?palette.mind:f.project==='pod'?palette.pod:palette.gold;
 }
-function samplePart(f,unit){
+function samplePart(f,unit,assets){
  const dest=[];
- const found=constructionParts(f).filter(p=>p.unit===unit);
+ const source=f.landmark?assets?.get(f.project==='mind'?'observatory':'workshop'):null;
+ const found=constructionParts(f).filter(p=>p.unit===unit&&(!source||!(/^(mind|pod)(Shell|Light)$/.test(p.kind))));
+ if(source){
+  const turn=(f.accessTurn??0)*Math.PI/2,cs=Math.cos(turn),sn=Math.sin(turn),col=colorOf(f);
+  for(let stage=0;stage<3;stage++){
+   const committedUnit=1+Math.floor((stage+1)*(f.need-1)/3);
+   if(committedUnit!==unit)continue;
+   const packet=source[stage];
+   for(let i=0;i<packet.length;i+=4){
+    const x=packet[i]*6.25,z=packet[i+2]*5.85,h=.05+packet[i+1]*.70;
+    const c=packet[i+3];
+    point(dest,facilityPoint(f.x+x*cs-z*sn,f.y+x*sn+z*cs,h),col.map(v=>v*c),.88+c*.57,.68+c*.30,2);
+   }
+  }
+ }
  for(let i=0;i<found.length;i++){
   const p=found[i], roof=p.h>1.3, col=colorOf(f);
   const count=Math.floor(26+Math.min(49,(p.w+p.d+p.h)*13));
@@ -44,6 +58,7 @@ function stream(out,pts,source,t,quality,reverse=false){
  }
 }
 export function city(){
+ let assets;
  const world=createWorld();
  world.physicalSpeed=2.2;
  world.pageFrame={start:-560,end:1450,attempted:new Set(),project};
@@ -54,7 +69,7 @@ export function city(){
  const renewal=createRenewal({interval:265,wearNeeded:2});
  let read=0,nextPrune=600,ticks=0,available=0,last=0,revision=0,seenRev=-1,seenQ=0,settled;
  const model=(f,u)=>{
-  const k=key(f.id,u);if(!shapes.has(k))shapes.set(k,samplePart(f,u));return shapes.get(k);
+  const k=key(f.id,u);if(!shapes.has(k))shapes.set(k,samplePart(f,u,assets));return shapes.get(k);
  };
  const set=id=>{if(!built.has(id))built.set(id,new Set());return built.get(id);};
  const agentAvailable=id=>!work.working.has(id);
@@ -85,7 +100,15 @@ export function city(){
    }
   }
  });
- const remote=horizon(world,f=>set(f.id).size>=f.need,id=>!work.working.has(id));
+ const remote=horizon(world,f=>set(f.id).size>=f.need,id=>!work.working.has(id),{relayShape:(site)=>{
+  const raw=assets?.get('relay');if(!raw)return null;
+  const out=[],col=colorOf(site),angle=site.cell.id*.71,cs=Math.cos(angle),sn=Math.sin(angle);
+  for(const band of raw)for(let i=0;i<band.length;i+=4){
+   const x=band[i]*.80,z=band[i+2]*.74,y=band[i+1]*.56,c=band[i+3];
+   point(out,surface(site.site[0]+x*cs-z*sn,site.site[1]+x*sn+z*cs,y+.045),col.map(v=>v*c),.9+c*.62,.66+c*.30,2);
+  }
+  return out;
+ }});
  function readEvents(){
   for(;read<world.events.length;read++){
    const e=world.events[read],f=world.facilities[e.facility];
@@ -188,5 +211,6 @@ export function city(){
   return {moving:new Float32Array(out),settled,extension};
  }
  return {advance,points,world,stages,sites,built,shownRoads,work,remote,
+  setBlueprints(next){assets=next;},
   get ticks(){return ticks;}};
 }

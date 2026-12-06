@@ -79,7 +79,7 @@ void main(){
   size=(layer<4.5?1.26:1.04)*clamp(28./max(4.,z),.72,1.32);
   intensity*=mix(.68,1.04,wider);
  }
- if(z<.15){intensity=0.;uv=vec2(-2.);}
+ if(z<.15||intensity<.004){intensity=0.;uv=vec2(-2.);}
  vec2 axis=vec2(1.,0.);
  float tail=0.;
  if(veil&&flow.z>.045&&intensity>.02){

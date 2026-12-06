@@ -47,7 +47,7 @@ function roadPoints(site,progress,to,quality){
   point(to,xyz,ink,size,alpha,2);
  }
 }
-export function horizon(world,settled,available,{survey=surveyedSurface()}={}){
+export function horizon(world,settled,available,{survey=surveyedSurface(),relayShape=()=>null}={}){
  const sites=[],poles=[];
  let launched=0,delivered=0,repaired=0,serial=0,stamp=0,surveys=0,kits=0,guided=0,forecastUntil=0,cache,cacheStamp=-1,cacheQ=0,last=null;
  let permits=0,nextSurvey=0,residentID=10000,localMissions=0;
@@ -63,7 +63,7 @@ export function horizon(world,settled,available,{survey=surveyedSurface()}={}){
   const s={...roles[project],id:'colony-'+(sites.length+1),project,site:c.site,cell:c,parent:root?null:parent,
    depot:parent,stage:0,laid:false,end:now,charge:0,stock:0,staff:[],children:0,nextExport:0,from};
   s.path=arc(surface(...from),surface(...s.site));
-  s.models=[0,1,2].map(n=>architecture(s,n));
+  s.models=[0,1,2].map(n=>n===1?(relayShape(s)??architecture(s,n)):architecture(s,n));
   sites.push(s);
   if(root)poles.push(project);else{parent.children++;parent.nextExport=now+3800;}
   world.events.push({type:'horizon-scouted',tick:world.tick,relay:s.id,parent:parent.id,cell:c.id,slope:c.slope,flux:c.flux});

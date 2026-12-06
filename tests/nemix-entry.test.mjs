@@ -1,41 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lens,makeEntry,entryBeat,passageDust,cameraPoint,ENTRY_MS} from '../nemix-planet/space.mjs';
+import {lens,cameraPoint} from '../nemix-planet/space.mjs';
+import {navigation,follow,navTarget} from '../nemix-planet/navigation.mjs';
 
-test('one short swipe travels through the curtain and returns to a wide basin shot',()=>{
- const gate=makeEntry(),ratio=375/667,p=.016;
- assert.equal(gate(0,0,0,false).dive,0);
- assert.equal(gate(30,24,p,false).dive,0);
- const peak=gate(30+ENTRY_MS*.46,24,p,false);
- const near=lens(p,ratio,{},peak);
- const start=lens(0,ratio);
- const settled=lens(p,ratio,{},gate(32+ENTRY_MS,24,p,false));
- assert(near.d<start.d*.48);
- assert(settled.d>near.d*2);
- const far=lens(1,ratio);
- assert(far.d>settled.d*3);
- // Physical particles ahead of the first position now lie behind the lens.
- const field=passageDust(400);let crossed=0;
- for(let i=0;i<field.length;i+=9){
-  const pt=Array.from(field.slice(i,i+3));
-  if(cameraPoint(pt,start)[2]>.15&&cameraPoint(pt,near)[2]<0)crossed++;
- }
- assert(crossed>25);
- assert(entryBeat(.35).rush>.62);
+test('length of the gesture, not a timed shot, chooses the close view',()=>{
+ const nav=navigation(),ratio=375/667,home=lens(0,ratio).d;
+ for(let i=0;i<70;i++)nav.step(.033,.016,false);
+ const still=nav.step(.033,.016,false);
+ assert(lens(still.progress,ratio,still).d>4.1);
+ let n;
+ for(let i=0;i<70;i++)n=nav.step(.033,.14,false);
+ const near=lens(n.progress,ratio,n);
+ assert(near.d<home*.46);
+ let distance=[];
+ for(let i=0;i<80;i++){n=nav.step(.033,1,false);distance.push(lens(n.progress,ratio,n).d);}
+ assert(distance.at(-1)>home*3);
+ assert(distance.slice(2).every((v,i)=>v+.001>=distance[i+1]));
+ for(let i=0;i<80;i++)n=nav.step(.033,0,false);
+ assert(Math.abs(lens(n.progress,ratio,n).d-home)<.0001);
+ assert.equal(lens(.14,ratio,{},true).dive,0);
 });
-test('a fling, scrolling back, or reduced motion never forces a dive',()=>{
- assert.equal(makeEntry()(200,850,.55,false).dive,0);
- const transitioning=makeEntry();
- transitioning(30,24,.015,false);
- const lastFrame=transitioning(700,24,.015,false,.015);
- assert.equal(transitioning(700,890,.60,false,.015).dive,lastFrame.dive);
- assert.equal(transitioning(820,890,.60,false,.42).dive,0);
- const gate=makeEntry();
- gate(10,24,.015,false);
- assert.equal(gate(800,0,0,false).dive,0);
- assert.equal(gate(940,24,.015,false).dive,0);
- const reduced=makeEntry();
- assert.equal(reduced(240,110,.087,true).dive,0);
- assert.equal(reduced(940,110,.087,false).dive,0);
- assert.equal(lens(.15,375/667,{},undefined,true).dive,0);
+test('pinch is multiplicative, twist rolls the projected world, and taking over cancels inertia',()=>{
+ const nav=navigation(),base={x:120,y:200,length:70,angle:0};
+ assert(Math.abs(navTarget(base,{yaw:0,pitch:0,logZoom:0,roll:0},{...base,length:140},375,667).logZoom-Math.log(2))<1e-8);
+ nav.start(base,100);
+ nav.change({...base,length:106,angle:.45,x:98,y:223},136,375,667);
+ let n;
+ for(let i=0;i<14;i++)n=nav.step(.030,0,false);
+ assert(n.zoom>1.45&&n.roll>.33&&n.yaw>.12&&n.pitch>.03);
+ const sample=[.6,3.55,.29];
+ assert.notDeepEqual(cameraPoint(sample,lens(0,375/667,{...n,roll:0})),cameraPoint(sample,lens(0,375/667,n)));
+ const held=nav.step(.030,0,false);
+ nav.end(141,false);
+ nav.start(base,152);
+ assert(Math.abs(nav.step(.030,0,false).zoom-held.zoom)<.00001);
+ const first=follow({value:0,velocity:0},1,.025,10);
+ assert(first.value>0&&first.velocity>0);
+ const reverse=follow(first,-1,.1,10);
+ assert(reverse.velocity<0);
 });
