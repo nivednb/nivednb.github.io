@@ -1,6 +1,6 @@
-import {landscape,lotus,lens,cameraPoint,facilityPoint,surface,clamp,smooth,mix} from './space.mjs';
-import {city,authorization} from './civilization.mjs?v=return3';
-import {renderer} from './renderer.mjs';
+import {landscape,interspace,lotus,lens,cameraPoint,facilityPoint,surface,clamp,smooth,mix} from './space.mjs?v=frontier4';
+import {city,authorization} from './civilization.mjs?v=frontier4';
+import {renderer} from './renderer.mjs?v=frontier4';
 
 const doc=document.documentElement;
 const scene=document.querySelector('#window');
@@ -14,7 +14,10 @@ const params=new URLSearchParams(location.search);
 const cssSize={w:0,h:0,ratio:1};
 const simulation=city();
 const petals=lotus();
-const full=landscape(small?16100:28700),portable=landscape(small?5900:7600);
+const join=(a,b)=>{const all=new Float32Array(a.length+b.length);all.set(a);all.set(b,a.length);return all;};
+const sky=interspace(small?3300:4700);
+const portableSky=interspace(small?1650:2250);
+const full=join(sky,landscape(small?16100:28700)),portable=join(portableSky,landscape(small?5900:7600));
 const gestures={yaw:0,pitch:0,zoom:1};
 let desired={...gestures},touchSession=null,camera,progress=0,painted=0,last=0,eyeFrame=0,time=0;
 const brush={x:2,y:2,t:-99,strength:0};
@@ -54,9 +57,9 @@ function labels(p){
  }
  if(phase===2){
   const count=simulation.remote.sites.filter(s=>s.stage===3).length;
-  const {surveys,kits}=simulation.remote;
-  const label=surveys&&kits?'TWO-WAY TRAFFIC':count===0?'IN ORBIT':count===1?'1 RELAY LIVE':'2 RELAYS LIVE';
-  const narrative=surveys&&kits?'Surveys chart the next flight. Repair kits keep the basin working.':stories[2][2];
+  const {surveys,kits,localMissions}=simulation.remote;
+  const label=count===0?'IN ORBIT':count===1?'1 COLONY LIVE':count+' COLONIES LIVE';
+  const narrative=localMissions?'Settled colonies are surveying new ground and sending out their own crews.':surveys&&kits?'Surveys and supplies travel both ways. The next frontier is already being surveyed.':stories[2][2];
   if(el('chapter-line').textContent!==narrative)el('chapter-line').textContent=narrative;
   if(el('step-text').textContent!==label)el('step-text').textContent=label;
  }
@@ -148,6 +151,9 @@ function render(now){
   scene.dataset.time=time.toFixed(2);scene.dataset.distance=camera.d.toFixed(3);
   scene.dataset.zoom=gestures.zoom.toFixed(3);scene.dataset.yaw=gestures.yaw.toFixed(3);
   scene.dataset.authorized=simulation.world.visibleLimit;scene.dataset.reused=simulation.world.salvage.reused;
+  scene.dataset.sitesSurveyed=simulation.remote.sites.length;
+  scene.dataset.localMissions=simulation.remote.localMissions;
+  scene.dataset.skyParticles=rendererState.mode==='webgl'?sky.length/9:portableSky.length/9;
   scene.dataset.relays=simulation.remote.sites.filter(s=>s.stage===3).length;
   scene.dataset.relayTrips=simulation.remote.launched;
   scene.dataset.relayDeliveries=simulation.remote.delivered;

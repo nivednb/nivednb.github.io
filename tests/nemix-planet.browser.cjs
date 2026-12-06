@@ -1,5 +1,6 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
+const {PNG}=require('pngjs');
 const which=process.argv[2]||'phone',force=which==='software';
 const stem=process.env.SCREENSHOT_PREFIX||'/tmp/p-';
 (async()=>{
@@ -14,7 +15,7 @@ const stem=process.env.SCREENSHOT_PREFIX||'/tmp/p-';
  await p.waitForFunction(()=>+document.querySelector('#window').dataset.time>.25);
  const state=()=>p.locator('#window').evaluate(n=>({...n.dataset,scroll:window.scrollY}));
  const s0=await state();
- assert.equal(s0.relayTrips,'0');assert.equal(s0.authorized,'1');assert.equal(s0.crew,'12');assert.equal(s0.installed,'0');
+ assert(+s0.skyParticles>=900);assert.equal(s0.relayTrips,'0');assert.equal(s0.authorized,'1');assert.equal(s0.crew,'12');assert.equal(s0.installed,'0');
  await p.screenshot({path:stem+which+'-01.png'});
  await p.touchscreen.tap(188,360);
  await p.waitForFunction(()=>+document.querySelector('#window').dataset.brushed>0);
@@ -54,23 +55,34 @@ const stem=process.env.SCREENSHOT_PREFIX||'/tmp/p-';
  await p.waitForTimeout(680);
  const s3=await state();
  assert(s3.scroll===s2.scroll&&+s3.time>+s2.time&&+s3.installed>=+s2.installed);
- await p.waitForFunction(()=>+document.querySelector('#window').dataset.relayDeliveries===6,{}, {timeout:54000});
-  const firstOrbit=await state();
- assert.equal(firstOrbit.relays,'2');
+ await p.waitForFunction(()=>+document.querySelector('#window').dataset.relays>=2,{}, {timeout:54000});
+ const firstOrbit=await state();
  await p.waitForFunction(()=>{const d=document.querySelector('#window').dataset;return +d.surveysHome>0&&+d.kitsHome>0;},{},{timeout:20000});
+ await p.waitForFunction(()=>{const d=document.querySelector('#window').dataset;return +d.localMissions>=6&&+d.relays>=4;},{},{timeout:55000});
  const orbit=await state();
- assert.equal(await p.locator('#step-text').textContent(),'TWO-WAY TRAFFIC');
- assert.equal(orbit.scroll,s2.scroll);assert.equal(orbit.relays,'2');
+ assert((await p.locator('#step-text').textContent()).includes('COLONIES LIVE'));
+ assert.equal(orbit.scroll,s2.scroll);assert(+orbit.relays>=4);
  await p.screenshot({path:stem+which+'-04.png'});
  if(which==='webkit'){
+  // Crop away the planet, copy and links. The field still moves outside
+  // the planet's visible disk with a stationary page and camera.
+  const clip={x:2,y:328,width:42,height:149};
+  const image=()=>p.screenshot({clip}).then(b=>PNG.sync.read(b).data);
+  const a=await image();await p.waitForTimeout(420);const b=await image();
+  let active=0,delta=0;
+  for(let i=0;i<a.length;i+=4){
+   if(a[i+2]>34)active++;
+   if(Math.abs(a[i+2]-b[i+2])>3)delta++;
+  }
+  assert(active>3&&delta>3,JSON.stringify({active,delta}));
   await p.waitForFunction(()=>{const d=document.querySelector('#window').dataset;return +d.relaysServiced>0&&+d.guidedTrips>0;},{},{timeout:30000});
   assert.equal((await state()).scroll,orbit.scroll);
  }
  await p.evaluate(()=>window.scrollTo(0,0));
  await p.waitForTimeout(550);
  assert.equal((await state()).authorized,'28');
- assert.equal((await state()).relays,'2');
+ assert(+(await state()).relays>=4);
  assert.deepEqual(errors,[]);
- console.log({s0,s1,s2,s3,orbit,gates});
+ console.log({s0,s1,s2,s3,firstOrbit,orbit,gates});
  await b.close();
 })().catch(err=>{console.error(err);process.exit(1)});

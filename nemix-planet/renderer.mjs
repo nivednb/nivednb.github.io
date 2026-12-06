@@ -14,6 +14,7 @@ uniform float wider;
 varying vec4 col;
 void main(){
  float layer=attr.z;
+ bool space=layer>3.5;
  vec3 n=normalize(p);
  float air=(layer>.5 && layer<1.5)?1.:0.;
  float world=layer<.5?1.:0.;
@@ -23,6 +24,10 @@ void main(){
  float s=air*.125+world*.041+(1.-air-world)*.033;
  vec3 q=p+(n*(a*.67+b*.33)+vec3(b*.59,c*.42,a*.43))*s;
  q+=air*cross(vec3(0.,1.,0.),n)*sin(time*.62+p.y*2.7)*.14;
+ if(space){
+  vec3 swell=vec3(sin(dot(p,vec3(.31,.22,.11))-time*.53),cos(dot(p,vec3(-.25,.17,.21))-time*.71),sin(p.x*.12+p.y*.23-time*.43));
+  q=p+swell*(layer<4.5?.71:.29);
+ }
  vec3 r=q-eye;
  float z=dot(r,forward);
  vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
@@ -38,12 +43,24 @@ void main(){
  float edge=pow(1.-clamp(facing,0.,1.),2.);
  float visibility=mix(front, mix(smoothstep(-.23,-.03,facing),1.,smoothstep(.76,1.,edge)*.45),air);
  if(layer>2.5)visibility=front;
+ if(space){
+  // The planet occludes the farther medium; travel past it and the same
+  // field wraps around the visible horizon rather than staying at the edges.
+  vec3 ray=normalize(r);
+  float near=-dot(eye,ray);
+  vec3 aim=eye+ray*near;
+  visibility=(near>0. && near<length(r))?smoothstep(8.7,10.05,dot(aim,aim)):1.;
+ }
  float drift=.80+.20*sin(dot(p,vec3(9.,6.,13.))-time*(air>0.?2.1:2.9));
  float intensity=attr.y*drift*visibility;
  if(layer<.5)intensity*=mix(.57,1.08,day)*mix(1.,1.24,wider);
  if(air>0.)intensity*=mix(.84,1.58,edge)*mix(.83,1.15,wider);
  float size=clamp(7.8/max(1.,z),.88+(.29*wider)*(air+world),2.65);
  if(layer>2.5)size=max(size,1.1);
+ if(space){
+  size=(layer<4.5?1.26:1.04)*clamp(28./max(4.,z),.72,1.32);
+  intensity*=mix(.68,1.04,wider);
+ }
  if(z<.15){intensity=0.;uv=vec2(-2.);}
  col=vec4(ink*mix(.72,1.15,day+attr.z*.16),intensity);
  gl_PointSize=attr.x*size*optics.w;
@@ -107,7 +124,7 @@ function software(canvas,ctx,base){
   }
   function batch(data){
    for(let i=0;i<data.length;i+=stride){
-    const l=data[i+8],air=l===1,scale=air?.112:l===0?.04:.035;
+    const l=data[i+8],air=l===1,space=l>=4,scale=air?.112:l===0?.04:.035;
     let x=data[i],y=data[i+1],z=data[i+2];
     const a=Math.sin(x*3.2+y*3.8+z*2.1-t*(air?1.55:2.08)),b=Math.cos(x*7.1-y*3.3+z*4.2+t*1.52),cc=Math.sin(-x*4.8+y*7.2+z*4.1-t*.74);
     const r=Math.hypot(x,y,z),ox=x,oz=z;
@@ -115,9 +132,24 @@ function software(canvas,ctx,base){
     x+=x*wave+b*.59*scale+(air?oz/r*Math.sin(t*.62+y*2.7)*.14:0);
     y+=y*wave+cc*.42*scale;
     z+=z*wave+a*.43*scale-(air?ox/r*Math.sin(t*.62+y*2.7)*.14:0);
+    if(space){
+     const x0=data[i],y0=data[i+1],z0=data[i+2],wind=l===4?.71:.29;
+     x=x0+Math.sin(x0*.31+y0*.22+z0*.11-t*.53)*wind;
+     y=y0+Math.cos(-x0*.25+y0*.17+z0*.21-t*.71)*wind;
+     z=z0+Math.sin(x0*.12+y0*.23-t*.43)*wind;
+    }
     const X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2];
     const facing=-(x*X+y*Y+z*Z)/(r*Math.hypot(X,Y,Z));
-    if(facing<(air?-.25:-.03))continue;
+    if(!space&&facing<(air?-.25:-.03))continue;
+    let mask=1;
+    if(space){
+     const distance=Math.hypot(X,Y,Z),near=-(X*c.eye[0]+Y*c.eye[1]+Z*c.eye[2])/distance;
+     if(near>0&&near<distance){
+      const size=c.eye[0]**2+c.eye[1]**2+c.eye[2]**2-near*near;
+      mask=Math.min(1,Math.max(0,(size-8.7)/1.35));
+      if(mask<=0)continue;
+     }
+    }
     const depth=X*c.forward[0]+Y*c.forward[1]+Z*c.forward[2];
     if(depth<.1)continue;
     let u=(X*c.right[0]+Y*c.right[1]+Z*c.right[2])*c.fx/depth,v=(X*c.up[0]+Y*c.up[1]+Z*c.up[2])*c.fy/depth+c.center;
@@ -129,10 +161,10 @@ function software(canvas,ctx,base){
       u+=dx/d/aspect*push;v+=dy/d*push;
      }
     }
-    const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*Math.min(1,Math.max(0,(facing+(air?.27:.03))*9));
+    const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(space?mask*(.68+.36*c.outward):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
     if(alpha<.04)continue;
     const red=data[i+3]*255,green=data[i+4]*255,blue=data[i+5]*255;
-    const size=data[i+6]*Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth))*pixelRatio*.80;
+    const size=data[i+6]*(space?(l===4?1.26:1.04)*Math.max(.72,Math.min(1.32,28/Math.max(4,depth))):Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth)))*pixelRatio*.80;
     const sx=(u*.5+.5)*w,sy=(.5-v*.5)*h;
     const left=Math.round(sx),top=Math.round(sy),amount=alpha*Math.min(255,153+54*size);
     put(left,top,red,green,blue,amount);

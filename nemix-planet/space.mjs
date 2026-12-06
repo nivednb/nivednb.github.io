@@ -88,3 +88,32 @@ export function lotus(){
  }
  return new Float32Array(out);
 }
+
+// A world-space medium for future worlds. Points surround the planet in XYZ;
+// it is neither a screen-space star texture nor dependent on page scrolling.
+export function interspace(count){
+ const out=[];
+ const axis=unit([-11.4,-12.1,-15]),side=unit(cross(axis,[0,1,0])),up=cross(side,axis);
+ for(let i=0;i<count;i++){
+  const a=rnd(i,113)*TAU,u=rnd(i,119),v=rnd(i,123),dust=i%5!==0;
+  let y=2*u-1,p;
+  if(dust&&i%7<5){
+   // The basin lies inside a broad filament instead of in empty space.
+   // Its coordinates are fixed and have depth, so orbiting shows parallax.
+   const lane=i%6,x=(u-.5)*53;
+   const lift=(lane-2.65)*4.12+3.1*Math.sin(u*7.7+lane*.43)+1.4*Math.cos(u*14-lane*.52)+(v-.5)*2.8;
+   const depth=22.3+Math.sin(u*9+v*14)*2.4;
+   p=axis.map((q,j)=>q*depth+side[j]*x+up[j]*lift);
+  }else{
+   if(dust){
+    const lane=i%4;
+    y=.26*Math.sin(a*1.6+lane*.38)+.18*Math.cos(a*2.7)+(lane-1.6)*.12+(u-.5)*.24;
+   }
+   const cap=Math.sqrt(1-y*y),r=18+v*13;
+   p=[Math.cos(a)*cap*r,y*r,Math.sin(a)*cap*r];
+  }
+  const col=dust?(i%4<2?[.48,.42,.78]:[.30,.65,.79]):[.70,.81,.97];
+  point(out,p,col,dust?1+v*.78:1+v*1.8,dust?.27+v*.32:.34+v*.47,dust?4:5);
+ }
+ return new Float32Array(out);
+}

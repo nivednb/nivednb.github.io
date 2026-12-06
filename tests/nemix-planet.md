@@ -25,3 +25,20 @@ reduces travel time for new dispatches on either route; a received kit supplies
 protective coats consumed by the ordinary wear loop at the Lantern's depot.
 The bright return trails carry that specific cargo, and the receiving depot
 emits a world-space particle wave on arrival.
+
+## Surveyed frontier
+
+The map contains survey cells, not pre-positioned buildings. Existing depots
+and then commissioned colonies choose unoccupied cells using surface slope,
+elevation, local material yield, trip distance and separation. Two founding
+teams come from the original basin; a new colony can seed two residents.
+Resident couriers take real local material to build descendants and maintain
+existing colonies. Local fabrication depends on usable charge and the chosen
+site. Scrolling authorizes a larger frontier; settlement follows on its own
+and can reach fourteen colonies, including land outside the initial view.
+Nor does scrolling back revoke a permit.
+
+The interplanetary medium is a separate set of points in the same XYZ scene.
+It crosses the viewport, moves in coherent bands, shares the brush interaction,
+and is occluded where viewed through the planet. Canvas renders a smaller
+sample of the same volume. There is still just one planet.
