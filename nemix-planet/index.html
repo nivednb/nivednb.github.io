@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080914">
+<meta name="description" content="Nemix, a living particle world by Nived NB. Follow a swarm from its first orbit to a living civilization.">
+<title>Nemix · A living world by Nived NB</title>
+<link rel="stylesheet" href="/nemix-planet/world.css?v=p1">
+<script type="module" src="/nemix-planet/main.mjs?v=p1"></script>
+</head>
+<body>
+<main id="journey">
+ <section id="window" aria-label="Nemix, a living world">
+  <canvas id="world" aria-hidden="true"></canvas>
+  <header class="mast"><span class="mark"><i></i>NEMIX</span><span id="author" class="mono">A LIVING WORLD</span></header>
+  <article class="chapter" aria-live="off">
+    <p id="chapter-id" class="mono">01 / GENESIS</p>
+    <h1 id="chapter-title">N.Engine</h1>
+    <p id="chapter-line">At the north pole, something is moving.</p>
+  </article>
+  <nav class="exits" aria-label="Explore the settlements">
+    <a id="mind" class="gate mind" href="/living-mind-tour-preview/" hidden><span>Living Mind</span><small>Observatory</small><span class="arrow" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 10L10 2m-6 0h6v6" stroke="currentColor" fill="none"/></svg></span></a>
+    <a id="pod" class="gate pod" href="/MyPod/" hidden><span>MyPod</span><small>Listening workshop</small><span class="arrow" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 10L10 2m-6 0h6v6" stroke="currentColor" fill="none"/></svg></span></a>
+  </nav>
+  <footer class="rail">
+   <div class="cue"><span class="motion-label">SCROLL TO FOLLOW THE SWARM</span><span aria-hidden="true">↓</span></div>
+   <div class="step"><span class="mono" id="step-text">NORTH POLE</span><span class="meter" aria-hidden="true"><i></i></span></div>
+  </footer>
+  <span id="state" class="sr" role="status">Preparing the particle field.</span>
+  <div id="fallback" hidden><p>The 3D view could not start.</p><a href="/living-mind-tour-preview/">Living Mind</a> · <a href="/MyPod/">MyPod</a></div>
+  <noscript><div id="nojs"><a href="/living-mind-tour-preview/">Living Mind</a> · <a href="/MyPod/">MyPod</a></div></noscript>
+ </section>
+</main>
+</body>
+</html>

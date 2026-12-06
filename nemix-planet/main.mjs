@@ -1,0 +1,146 @@
+import {landscape,lotus,lens,cameraPoint,facilityPoint,surface,clamp,smooth,mix} from './space.mjs';
+import {city,authorization} from './civilization.mjs';
+import {renderer} from './renderer.mjs';
+
+const doc=document.documentElement;
+const scene=document.querySelector('#window');
+const page=document.querySelector('#journey');
+const el=id=>document.getElementById(id);
+const readout=el('state'),fallback=el('fallback');
+const gates={mind:el('mind'),pod:el('pod')};
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let small=innerWidth<660;
+const params=new URLSearchParams(location.search);
+const cssSize={w:0,h:0,ratio:1};
+const simulation=city();
+const petals=lotus();
+const full=landscape(small?16100:28700),portable=landscape(small?5900:7600);
+const gestures={yaw:0,pitch:0,zoom:1};
+let desired={...gestures},touchSession=null,camera,progress=0,painted=0,last=0,eyeFrame=0,time=0;
+const brush={x:2,y:2,t:-99,strength:0};
+let frame=0,chapter=-1,rendererState,settledBefore,cityWithPetals;
+try{boot(params.get('renderer')==='canvas');}
+catch(e){fallback.hidden=false;readout.textContent='The particle view could not start.';throw e;}
+function boot(force){
+ const previous=el('world');
+ // A lost WebGL context cannot be reused as Canvas 2D.
+ if(force&&rendererState?.mode==='webgl')previous.replaceWith(previous.cloneNode());
+ rendererState=renderer(el('world'),full,portable,force,()=>boot(true));
+ scene.dataset.renderer=rendererState.mode;resize();
+}
+function resize(){
+ const w=scene.clientWidth,h=scene.clientHeight;
+ let ratio=Math.min(devicePixelRatio||1,rendererState.mode==='webgl'?1.5:1.2);
+ if(w*h*ratio*ratio>2100000)ratio=Math.sqrt(2100000/(w*h));
+ Object.assign(cssSize,{w,h,ratio});
+ rendererState.canvas.width=Math.round(w*ratio);
+ rendererState.canvas.height=Math.round(h*ratio);
+ small=w<660;
+}
+window.addEventListener('resize',resize,{passive:true});
+const stories=[
+ ['01 / GENESIS','N.Engine','At the north pole, something is moving.','SCROLL TO FOLLOW THE SWARM','NORTH POLE'],
+ ['02 / SETTLEMENT','Follow the swarm','The first crews carry the field into roads, workshops and observatories.','SCROLL TO SEE WHAT THEY BUILD','THE POLAR BASIN'],
+ ['03 / CIVILIZATION','Nemix','The lights below still belong to the same world. Stay and watch the crews work.','STAY AND WATCH','IN ORBIT']
+];
+function labels(p){
+ const phase=p>.67?2:p>0?1:0;
+ if(phase!==chapter){
+  chapter=phase;
+  const [id,title,line,cue,loc]=stories[phase];
+  el('chapter-id').textContent=id;el('chapter-title').textContent=title;el('chapter-line').textContent=line;
+  scene.querySelector('.motion-label').textContent=cue;el('step-text').textContent=loc;
+  scene.dataset.chapter=phase;
+ }
+ if((simulation.stages.get('foundation')??0)>=2&&el('author').textContent!=='A WORLD BY NIVED NB')el('author').textContent='A WORLD BY NIVED NB';
+ page.style.setProperty('--progress',`${Math.round(p*100)}%`);
+ for(const [name,gate] of Object.entries(gates)){
+  const stage=simulation.stages.get(name)??0;
+  if(stage<3)continue;
+  const f=simulation.sites.get(name);
+  if(!f)continue;
+  if(gate.hidden){gate.hidden=false;readout.textContent=`${name==='mind'?'Living Mind':'MyPod'} entrance is ready.`;}
+  const [x,y,z]=cameraPoint(facilityPoint(f.x,f.y,.35),camera),side=name==='mind'?1:-1;
+  let sx=(x*.5+.5)*cssSize.w,sy=(.5-y*.5)*cssSize.h;
+  if(small){
+   sx=clamp(sx,70,cssSize.w-70);
+   // Reserve opposite sides for the two native hit targets even in orbit.
+   sx=side>0?Math.max(sx,cssSize.w*.73):Math.min(sx,cssSize.w*.27);
+   sy=clamp(sy+36,cssSize.h*.54,cssSize.h-72);
+  }else{
+   sx=clamp(sx+side*64,cssSize.w*(side>0?.56:.19),cssSize.w*(side>0?.88:.46));
+   sy=clamp(sy+54,cssSize.h*.45,cssSize.h-100);
+  }
+  if(z<=0)sy=cssSize.h*.7;
+  if(p>.67)sy=mix(sy,(small?.79:.81)*cssSize.h,smooth((p-.67)/.33));
+  gate.style.setProperty('--x',Math.round(sx)+'px');gate.style.setProperty('--y',Math.round(sy)+'px');
+ }
+}
+function stir(x,y,strength=1){
+ if(reduced.matches||touchSession)return;
+ const b=scene.getBoundingClientRect();
+ brush.x=(x-b.x)/cssSize.w*2-1;
+ brush.y=1-(y-b.y)/cssSize.h*2;
+ brush.t=time;brush.strength=strength;
+ scene.dataset.brushed=String(++eyeFrame);
+}
+scene.addEventListener('pointermove',ev=>{
+ if(ev.pointerType==='mouse'&&!ev.target.closest('a'))stir(ev.clientX,ev.clientY,.87);
+},{passive:true});
+scene.addEventListener('pointerdown',ev=>{
+ if(ev.pointerType==='mouse'&&!ev.target.closest('a'))stir(ev.clientX,ev.clientY,1.42);
+},{passive:true});
+const pair=ev=>{
+ const [a,b]=ev.touches;return [(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2,Math.max(28,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))];
+};
+scene.addEventListener('touchstart',ev=>{
+ if(ev.target.closest('a'))return;
+ if(ev.touches.length===2){
+  touchSession={base:pair(ev),camera:{...desired}};
+  if(ev.cancelable)ev.preventDefault();
+ } else if(ev.touches.length===1){const t=ev.touches[0];stir(t.clientX,t.clientY,1.40);}
+},{passive:false});
+scene.addEventListener('touchmove',ev=>{
+ if(ev.target.closest('a'))return;
+ if(ev.touches.length===2){
+  if(ev.cancelable)ev.preventDefault();
+  touchSession??={base:pair(ev),camera:{...desired}};
+  const [x,y,d]=pair(ev),[sx,sy,sd]=touchSession.base,start=touchSession.camera;
+  desired.yaw=clamp(start.yaw+(sx-x)/cssSize.w*2.35,-1.7,1.7);
+  desired.pitch=clamp(start.pitch+(y-sy)/cssSize.h*1.35,-.52,.40);
+  desired.zoom=clamp(start.zoom*(d/sd)**1.11,.6,1.85);
+ }else if(ev.touches.length===1){const t=ev.touches[0];stir(t.clientX,t.clientY,.95);}
+},{passive:false});
+for(const event of ['touchend','touchcancel'])scene.addEventListener(event,ev=>{if(ev.touches.length<2)touchSession=null;},{passive:true});
+scene.addEventListener('dblclick',e=>{if(e.target.closest('a'))return;desired={yaw:0,pitch:0,zoom:1};});
+function render(now){
+ requestAnimationFrame(render);
+ if(document.hidden){last=now;return;}
+ const gap=rendererState.mode==='webgl'?22:32;
+ if(now-painted<gap)return;
+ const dt=Math.max(0,Math.min(50,now-(last||now)));
+ last=painted=now;
+ if(!reduced.matches)time+=dt*.001;
+ const room=Math.max(1,page.scrollHeight-cssSize.h);
+ const pixels=window.scrollY, raw=clamp(pixels/room);
+ progress=reduced.matches?raw:mix(progress,raw,.14);
+ for(const k of Object.keys(gestures))gestures[k]=mix(gestures[k],desired[k],.18);
+ camera=lens(progress,cssSize.w/cssSize.h,gestures);
+ simulation.advance(now,authorization(pixels,raw));
+ const quality=rendererState.mode==='canvas'?(small?6:5):small?2:1;
+ const {moving,settled}=simulation.points(now,quality);
+ if(settledBefore!==settled||!cityWithPetals){
+  cityWithPetals=new Float32Array(petals.length+settled.length);
+  cityWithPetals.set(petals);cityWithPetals.set(settled,petals.length);settledBefore=settled;
+ }
+ rendererState.draw(camera,time,brush,moving,cssSize.ratio,cityWithPetals);
+ labels(raw);
+ if(frame++%5===0){
+  scene.dataset.roads=simulation.shownRoads.size;scene.dataset.crew=simulation.world.agents.filter(a=>a.home<simulation.world.visibleLimit).length;
+  scene.dataset.time=time.toFixed(2);scene.dataset.distance=camera.d.toFixed(3);
+  scene.dataset.zoom=gestures.zoom.toFixed(3);scene.dataset.yaw=gestures.yaw.toFixed(3);
+  scene.dataset.authorized=simulation.world.visibleLimit;scene.dataset.reused=simulation.world.salvage.reused;
+  scene.dataset.installed=[...simulation.built.values()].reduce((n,s)=>n+s.size,0);
+ }
+}
+requestAnimationFrame(render);

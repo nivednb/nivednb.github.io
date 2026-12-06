@@ -1,0 +1,168 @@
+const stride=9;
+const vertex=`
+attribute vec3 p;
+attribute vec3 ink;
+attribute vec3 attr; // size, opacity, material
+uniform vec3 eye;
+uniform vec3 right;
+uniform vec3 up;
+uniform vec3 forward;
+uniform vec4 optics; // fov x/y, vertical composition, pixel ratio
+uniform vec4 gust; // NDC xy, arrival time, strength
+uniform float time;
+uniform float wider;
+varying vec4 col;
+void main(){
+ float layer=attr.z;
+ vec3 n=normalize(p);
+ float air=(layer>.5 && layer<1.5)?1.:0.;
+ float world=layer<.5?1.:0.;
+ float a=sin(dot(p,vec3(3.2,3.8,2.1))-time*(air>0.?1.55:2.08));
+ float b=cos(dot(p,vec3(7.1,-3.3,4.2))+time*1.52);
+ float c=sin(dot(p,vec3(-4.8,7.2,4.1))-time*.74);
+ float s=air*.125+world*.041+(1.-air-world)*.033;
+ vec3 q=p+(n*(a*.67+b*.33)+vec3(b*.59,c*.42,a*.43))*s;
+ q+=air*cross(vec3(0.,1.,0.),n)*sin(time*.62+p.y*2.7)*.14;
+ vec3 r=q-eye;
+ float z=dot(r,forward);
+ vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
+ vec2 aspect=vec2(optics.y/optics.x,1.);
+ vec2 dx=(uv-gust.xy)*aspect;
+ float age=max(0.,time-gust.z), rad=length(dx);
+ float push=exp(-rad*rad*37.)*exp(-age*2.9)*gust.w;
+ float ripple=sin((rad-age*.41)*42.)*exp(-abs(rad-age*.41)*13.)*exp(-age*1.9)*gust.w;
+ uv+=(push*.092+ripple*.026)*normalize(dx+vec2(.0001))/aspect;
+ float facing=dot(n,normalize(eye-q));
+ float day=max(0.,dot(n,normalize(vec3(-.72,.82,.39))));
+ float front=smoothstep(-.06,.08,facing);
+ float edge=pow(1.-clamp(facing,0.,1.),2.);
+ float visibility=mix(front, mix(smoothstep(-.23,-.03,facing),1.,smoothstep(.76,1.,edge)*.45),air);
+ if(layer>2.5)visibility=front;
+ float drift=.80+.20*sin(dot(p,vec3(9.,6.,13.))-time*(air>0.?2.1:2.9));
+ float intensity=attr.y*drift*visibility;
+ if(layer<.5)intensity*=mix(.57,1.08,day)*mix(1.,1.24,wider);
+ if(air>0.)intensity*=mix(.84,1.58,edge)*mix(.83,1.15,wider);
+ float size=clamp(7.8/max(1.,z),.88+(.29*wider)*(air+world),2.65);
+ if(layer>2.5)size=max(size,1.1);
+ if(z<.15){intensity=0.;uv=vec2(-2.);}
+ col=vec4(ink*mix(.72,1.15,day+attr.z*.16),intensity);
+ gl_PointSize=attr.x*size*optics.w;
+ gl_Position=vec4(uv,0.,1.);
+}`;
+const fragment=`
+precision mediump float;
+varying vec4 col;
+void main(){
+ float r=length(gl_PointCoord-.5)*2.;
+ float a=1.-smoothstep(.19,1.,r);
+ gl_FragColor=vec4(col.rgb,col.a*a);
+}`;
+function gpu(canvas,gl,base){
+ const shader=(type,source)=>{
+  const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+  return s;
+ };
+ const prog=gl.createProgram();
+ gl.attachShader(prog,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(prog);
+ if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+ gl.useProgram(prog);
+ const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
+ slots.forEach(i=>gl.enableVertexAttribArray(i));
+ const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer();let prior;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
+ gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ function draw(buffer,count){
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  slots.forEach((s,i)=>gl.vertexAttribPointer(s,3,gl.FLOAT,false,stride*4,i*12));
+  gl.drawArrays(gl.POINTS,0,count);
+ }
+ return {mode:'webgl',draw(c,t,brush,pts,ratio,settled){
+  gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
+  for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
+  gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
+  gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);
+  draw(env,base.length/stride);
+  if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
+  draw(city,settled.length/stride);
+  gl.bindBuffer(gl.ARRAY_BUFFER,dynamic);gl.bufferData(gl.ARRAY_BUFFER,pts,gl.DYNAMIC_DRAW);
+  draw(dynamic,pts.length/stride);
+ }};
+}
+function software(canvas,ctx,base){
+ let image;
+ function draw(c,t,brush,pts,pixelRatio,settled){
+  const w=canvas.width,h=canvas.height,aspect=c.fy/c.fx;
+  if(!image||image.width!==w||image.height!==h)image=ctx.createImageData(w,h);
+  const bytes=image.data;bytes.fill(0);
+  function put(x,y,r,g,b,a){
+   if(x<0||x>=w||y<0||y>=h||a<12)return;
+   const o=(y*w+x)*4,v=bytes[o+3],den=a+v;
+   if(v){
+    bytes[o]=Math.min(255,(bytes[o]*v+r*a)/den);
+    bytes[o+1]=Math.min(255,(bytes[o+1]*v+g*a)/den);
+    bytes[o+2]=Math.min(255,(bytes[o+2]*v+b*a)/den);
+   }else{bytes[o]=r;bytes[o+1]=g;bytes[o+2]=b;}
+   bytes[o+3]=Math.min(255,den);
+  }
+  function batch(data){
+   for(let i=0;i<data.length;i+=stride){
+    const l=data[i+8],air=l===1,scale=air?.112:l===0?.04:.035;
+    let x=data[i],y=data[i+1],z=data[i+2];
+    const a=Math.sin(x*3.2+y*3.8+z*2.1-t*(air?1.55:2.08)),b=Math.cos(x*7.1-y*3.3+z*4.2+t*1.52),cc=Math.sin(-x*4.8+y*7.2+z*4.1-t*.74);
+    const r=Math.hypot(x,y,z),ox=x,oz=z;
+    const wave=(a*.67+b*.33)*scale/r;
+    x+=x*wave+b*.59*scale+(air?oz/r*Math.sin(t*.62+y*2.7)*.14:0);
+    y+=y*wave+cc*.42*scale;
+    z+=z*wave+a*.43*scale-(air?ox/r*Math.sin(t*.62+y*2.7)*.14:0);
+    const X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2];
+    const facing=-(x*X+y*Y+z*Z)/(r*Math.hypot(X,Y,Z));
+    if(facing<(air?-.25:-.03))continue;
+    const depth=X*c.forward[0]+Y*c.forward[1]+Z*c.forward[2];
+    if(depth<.1)continue;
+    let u=(X*c.right[0]+Y*c.right[1]+Z*c.right[2])*c.fx/depth,v=(X*c.up[0]+Y*c.up[1]+Z*c.up[2])*c.fy/depth+c.center;
+    if(Math.abs(u)>1.2||Math.abs(v)>1.2)continue;
+    if(brush.strength>.001&&t-brush.t<3){
+     const dx=(u-brush.x)*aspect,dy=v-brush.y,d=Math.hypot(dx,dy),age=Math.max(0,t-brush.t);
+     if(d>.001&&d<1.5){
+      const push=(Math.exp(-d*d*37-age*2.9)*.092+Math.sin((d-age*.41)*42)*Math.exp(-Math.abs(d-age*.41)*13-age*1.9)*.026)*brush.strength;
+      u+=dx/d/aspect*push;v+=dy/d*push;
+     }
+    }
+    const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*Math.min(1,Math.max(0,(facing+(air?.27:.03))*9));
+    if(alpha<.04)continue;
+    const red=data[i+3]*255,green=data[i+4]*255,blue=data[i+5]*255;
+    const size=data[i+6]*Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth))*pixelRatio*.80;
+    const sx=(u*.5+.5)*w,sy=(.5-v*.5)*h;
+    const left=Math.round(sx),top=Math.round(sy),amount=alpha*Math.min(255,153+54*size);
+    put(left,top,red,green,blue,amount);
+    if(size>1.22){
+     const shade=amount*Math.min(.61,(size-1)*.52);
+     put(left+1,top,red,green,blue,shade);put(left,top+1,red,green,blue,shade);
+     put(left-1,top,red,green,blue,shade);put(left,top-1,red,green,blue,shade);
+    }
+   }
+  }
+  batch(base);batch(settled);batch(pts);
+  ctx.putImageData(image,0,0);
+
+ }
+ return {mode:'canvas',draw};
+}
+export function renderer(canvas,base,smallBase,force,onFallback){
+ let gl=null;
+ if(!force){
+  try{
+   gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:false,alpha:true,depth:false,stencil:false,powerPreference:'low-power'});
+   if(gl){
+    const r=gpu(canvas,gl,base);
+    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();onFallback();},{once:true});
+    return {...r,canvas};
+   }
+  }catch(e){console.warn('Nemix switched to software projection:',e.message);}
+ }
+ if(gl){const next=canvas.cloneNode();canvas.replaceWith(next);canvas=next;}
+ const ctx=canvas.getContext('2d',{alpha:true});
+ if(!ctx)throw Error('No graphics context is available');
+ return {...software(canvas,ctx,smallBase),canvas};
+}
