@@ -1,5 +1,5 @@
 import {landscape,lotus,lens,cameraPoint,facilityPoint,surface,clamp,smooth,mix} from './space.mjs';
-import {city,authorization} from './civilization.mjs';
+import {city,authorization} from './civilization.mjs?v=orbit2';
 import {renderer} from './renderer.mjs';
 
 const doc=document.documentElement;
@@ -18,7 +18,7 @@ const full=landscape(small?16100:28700),portable=landscape(small?5900:7600);
 const gestures={yaw:0,pitch:0,zoom:1};
 let desired={...gestures},touchSession=null,camera,progress=0,painted=0,last=0,eyeFrame=0,time=0;
 const brush={x:2,y:2,t:-99,strength:0};
-let frame=0,chapter=-1,rendererState,settledBefore,cityWithPetals;
+let frame=0,chapter=-1,rendererState,settledBefore,extensionBefore,cityWithPetals;
 try{boot(params.get('renderer')==='canvas');}
 catch(e){fallback.hidden=false;readout.textContent='The particle view could not start.';throw e;}
 function boot(force){
@@ -41,7 +41,7 @@ window.addEventListener('resize',resize,{passive:true});
 const stories=[
  ['01 / GENESIS','N.Engine','At the north pole, something is moving.','SCROLL TO FOLLOW THE SWARM','NORTH POLE'],
  ['02 / SETTLEMENT','Follow the swarm','The first crews carry the field into roads, workshops and observatories.','SCROLL TO SEE WHAT THEY BUILD','THE POLAR BASIN'],
- ['03 / CIVILIZATION','Nemix','The lights below still belong to the same world. Stay and watch the crews work.','STAY AND WATCH','IN ORBIT']
+ ['03 / CIVILIZATION','Nemix','Follow the couriers. They’re carrying the light out of the basin, one delivery at a time.','WATCH THE ROUTES','IN ORBIT']
 ];
 function labels(p){
  const phase=p>.67?2:p>0?1:0;
@@ -51,6 +51,11 @@ function labels(p){
   el('chapter-id').textContent=id;el('chapter-title').textContent=title;el('chapter-line').textContent=line;
   scene.querySelector('.motion-label').textContent=cue;el('step-text').textContent=loc;
   scene.dataset.chapter=phase;
+ }
+ if(phase===2){
+  const count=simulation.remote.sites.filter(s=>s.stage===3).length;
+  const label=count===0?'IN ORBIT':count===1?'1 RELAY LIVE':'2 RELAYS LIVE';
+  if(el('step-text').textContent!==label)el('step-text').textContent=label;
  }
  if((simulation.stages.get('foundation')??0)>=2&&el('author').textContent!=='A WORLD BY NIVED NB')el('author').textContent='A WORLD BY NIVED NB';
  page.style.setProperty('--progress',`${Math.round(p*100)}%`);
@@ -126,12 +131,12 @@ function render(now){
  progress=reduced.matches?raw:mix(progress,raw,.14);
  for(const k of Object.keys(gestures))gestures[k]=mix(gestures[k],desired[k],.18);
  camera=lens(progress,cssSize.w/cssSize.h,gestures);
- simulation.advance(now,authorization(pixels,raw));
+ simulation.advance(now,authorization(pixels,raw),raw);
  const quality=rendererState.mode==='canvas'?(small?6:5):small?2:1;
- const {moving,settled}=simulation.points(now,quality);
- if(settledBefore!==settled||!cityWithPetals){
-  cityWithPetals=new Float32Array(petals.length+settled.length);
-  cityWithPetals.set(petals);cityWithPetals.set(settled,petals.length);settledBefore=settled;
+ const {moving,settled,extension}=simulation.points(now,quality);
+ if(settledBefore!==settled||extensionBefore!==extension||!cityWithPetals){
+  cityWithPetals=new Float32Array(petals.length+settled.length+extension.length);
+  cityWithPetals.set(petals);cityWithPetals.set(settled,petals.length);cityWithPetals.set(extension,petals.length+settled.length);settledBefore=settled;extensionBefore=extension;
  }
  rendererState.draw(camera,time,brush,moving,cssSize.ratio,cityWithPetals);
  labels(raw);
@@ -140,6 +145,10 @@ function render(now){
   scene.dataset.time=time.toFixed(2);scene.dataset.distance=camera.d.toFixed(3);
   scene.dataset.zoom=gestures.zoom.toFixed(3);scene.dataset.yaw=gestures.yaw.toFixed(3);
   scene.dataset.authorized=simulation.world.visibleLimit;scene.dataset.reused=simulation.world.salvage.reused;
+  scene.dataset.relays=simulation.remote.sites.filter(s=>s.stage===3).length;
+  scene.dataset.relayTrips=simulation.remote.launched;
+  scene.dataset.relayDeliveries=simulation.remote.delivered;
+  scene.dataset.relaysServiced=simulation.remote.repaired;
   scene.dataset.installed=[...simulation.built.values()].reduce((n,s)=>n+s.size,0);
  }
 }

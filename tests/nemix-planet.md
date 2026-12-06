@@ -4,3 +4,14 @@
 - One geodesic 3D world from polar engine to orbit. Geometry anchors are persistent across the continuous camera move; terrain, weather and all built features are drawn as moving points, not meshes with a particle overlay. The wave displaces XYZ in real time. The existing city simulation supplies the jobs, routes, structures, town inhabitants and project signs. No buildings are present before scroll authorizes construction.
 - One finger stirs the field. Page scroll stays native; deliberate two-finger pinch and pan move the view. A reduced-motion setting disables wave animation and camera easing without preventing access. A lower-count Canvas fallback does its own projection of the same XYZ world and works if WebGL is unavailable.
 - The previous isometric homepage remains at /nemix-2d-archive/ and /nemix-preview/. No changes to the Living Mind or MyPod destination pages.
+
+## Orbit: light leaves the basin
+
+The two outer relays are unbuilt until their respective scroll frontiers have
+been reached. The original simulation's local depots allocate stock and lease
+real available residents (one job at a time). A courier lights a great-circle
+route as it flies it; the receiving relay only gets its next module on that
+courier's arrival and assembly. After commissioning, crews return with service
+deliveries as the beacon runs low, even if scroll stays still. Settled relays are batched alongside
+the old geometry and use the exact same wave shader or software projection.
+There are no decorative ships, new screens or simulation backends.

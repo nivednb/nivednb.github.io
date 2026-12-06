@@ -1,3 +1,4 @@
+import {horizon} from './horizon.mjs?v=orbit2';
 import {createWorld,project} from '../nemix-preview/world.mjs?rev=matter1';
 import {createAssembly,assemblyPose} from '../nemix-preview/assembly.mjs?rev=matter1';
 import {createRenewal,servicePhase} from '../nemix-preview/renewal.mjs';
@@ -61,7 +62,7 @@ export function city(){
  const work=createAssembly({
   still:()=>false,near:(id,to)=>visual.get(id)??to,
   active:j=>{
-   if(j.facility>=world.visibleLimit||world.agents[j.agent]?.task?.kind==='salvage')return false;
+   if(j.facility>=world.visibleLimit||remote.active(j.agent)||world.agents[j.agent]?.task?.kind==='salvage')return false;
    const f=world.facilities[j.facility],first=j.events[0];
    if(j.type==='road')return first.source.laid>=1&&(first.parent===0||set(first.parent).has(1));
    if(!shownRoads.has(f.id))return false;
@@ -84,6 +85,7 @@ export function city(){
    }
   }
  });
+ const remote=horizon(world,f=>set(f.id).size>=f.need,id=>!work.working.has(id));
  function readEvents(){
   for(;read<world.events.length;read++){
    const e=world.events[read],f=world.facilities[e.facility];
@@ -104,7 +106,7 @@ export function city(){
    work.enqueue({type:'road',agent:e.firstBuilder,facility:id,parent:from.id,source:e,geometry});
   }
  }
- function advance(now,allowed){
+ function advance(now,allowed,progress=0){
   applyScroll(world,allowed);
   const dt=Math.max(0,Math.min(42,now-(last||now)));last=now;
   const expanding=world.facilities.length<world.expansionLimit||world.facilities.some(f=>!world.operational(f))||stages.size<3;
@@ -114,6 +116,7 @@ export function city(){
   for(let n=0;available>=1&&n<7&&performance.now()-begin<4;n++,available--)world.step();
   readEvents();
   work.advance(now);
+  remote.advance(now,progress);
   if(world.tick>nextPrune){
    const cutoff=world.tick-390;
    world.events=world.events.filter(e=>e.tick>=cutoff||history.has(e.type));
@@ -160,7 +163,7 @@ export function city(){
    road(out,j.facility,e,active.get(j.agent)?.laid??0);
   }
   for(const a of world.agents){
-   const p=active.get(a.id);if(a.home>=world.visibleLimit&&!p)continue;
+   const p=active.get(a.id);if(remote.active(a.id)||a.home>=world.visibleLimit&&!p)continue;
    const tx=p?.x??a.x,ty=p?.y??a.y;
    let v=visual.get(a.id);
    if(!v){v=[tx,ty];visual.set(a.id,v);}
@@ -181,8 +184,9 @@ export function city(){
     point(out,facilityPoint(f.x+Math.cos(a)*1.45,f.y+Math.sin(a)*1.45,.32+.1*Math.sin(a*2)),col,1.05,.78,2);
    }
   }
-  return {moving:new Float32Array(out),settled};
+  const extension=remote.draw(now,quality,out);
+  return {moving:new Float32Array(out),settled,extension};
  }
- return {advance,points,world,stages,sites,built,shownRoads,work,
+ return {advance,points,world,stages,sites,built,shownRoads,work,remote,
   get ticks(){return ticks;}};
 }
