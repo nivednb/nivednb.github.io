@@ -1,7 +1,7 @@
-import {createWorld,project} from './world.mjs?rev=streets2';
+import {createWorld,project} from './world.mjs?rev=matter1';
 import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
 import {applyScroll} from './pacing.mjs?rev=crew1';
-import {createAssembly,assemblyPose} from './assembly.mjs?rev=streets1';
+import {createAssembly,assemblyPose} from './assembly.mjs?rev=matter1';
 import {constructionParts} from './architecture.mjs';
 import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs?rev=signal2';
 import {createRenewal,servicePhase} from './renewal.mjs';
@@ -11,6 +11,7 @@ import {routeGeometry} from './route-work.mjs';
 import {createLinkworks} from './linkworks.mjs?rev=streets2';
 import {createTerrain} from './terrain.mjs';
 import {beats,storyBeat,journeyProgress,createSignal} from './visitor-story.mjs?rev=signal2';
+import {makeMatter,surfaces,materialSeed,materialColor,paintMatter,cargoGlyph} from './matterworks.mjs?rev=matter1';
 import {planMounts} from './mount-layout.mjs';
 
 const svg=document.querySelector('#city');
@@ -53,6 +54,18 @@ const panelSpecs={
  mind:{name:'Living Mind',tag:'Think / Observatory',note:'Explore cognition, simulation and the Lotus.',href:'/living-mind-tour-preview/',color:'#a6e4da',icon:'M3 19L10 6l12 5 5 13M3 19l11 6 8-14M10 6l4 19 13-1'},
  pod:{name:'MyPod',tag:'Listen / Workshop',note:'A quieter place for offline listening.',href:'/MyPod/',color:'#f2bb86',icon:'M3 14v4m4-8v12m4-16v20m4-17v14m4-20v26m4-21v16m4-12v8'}
 };
+let brush=null,brushedX=0,brushedY=0;
+function stir(e){
+ if(reduced.matches||world.visibleLimit<=1||e.target.closest?.('a,button')||e.type==='pointermove'&&e.pointerType==='touch')return;
+ const matrix=document.querySelector('#world-lens').getScreenCTM();
+ if(!matrix)return;
+ const pos=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+ brush={x:pos.x,y:pos.y,dx:Math.max(-24,Math.min(24,pos.x-brushedX)),dy:Math.max(-24,Math.min(24,pos.y-brushedY)),until:performance.now()+360};
+ brushedX=pos.x;brushedY=pos.y;
+}
+main.addEventListener('pointermove',stir,{passive:true});
+main.addEventListener('pointerdown',stir,{passive:true});
+main.addEventListener('pointerleave',()=>{brush=null});
 const points=n=>Number(n.toFixed(2));
 const routes=new Map(),roadNodes=new Map(),terminals=new Map(),workers=new Map(),workMarks=new Map();
 const installed=new Map(), exhibitUnits=new Map(), commissioned=new Set();
@@ -123,8 +136,8 @@ const assembly=createAssembly({
    // Work on the actual mounted panel, not at an unrelated model origin.
    return [slot.x+slot.w*(job.events[0].unit===1?.18:.85),slot.y+slot.h*(job.events[0].unit===3?.72:.28)];
   }
-  if(job.type==='build'||job.type==='renewal'){
-   const units=new Set(job.events.map(e=>e.unit));
+  if(job.type==='build'||job.type==='renewal'||job.type==='repair'&&job.events[0].matter){
+   const units=new Set(job.events.map(e=>e.unit??e.surfaceUnit));
    const parts=constructionParts(f).filter(p=>units.has(p.unit));
    if(parts.length){
     const p=parts[0], [x,y]=project(f.x+p.x,f.y+p.y);
@@ -135,6 +148,7 @@ const assembly=createAssembly({
  },
  settle:job=>{
   if(job.type==='renewal'){
+   if(!job.retired&&!reduced.matches)world.salvage.retire(world,job.events[0]);
    takingApart.delete(job.facility);
    changedFacilities.add(job.facility);
    geometryDirty=true;
@@ -143,6 +157,7 @@ const assembly=createAssembly({
   }
   if(job.type==='road'){
    const e=job.events[0];
+   job.paving?.root.remove();
    if(e.connector){if(linkworks.finish(e.connector))localStreets++;}
    else laidRoads.add(job.facility);
    visibleRoads.set(e.roadID,1);
@@ -176,13 +191,15 @@ function applyEvent(e){
    commissioned.add(e.exhibit);layoutDirty=true;
   }
   let cycle=null;
-  if(e.type==='repair'&&ready.size===2&&!reduced.matches&&f.id<world.visibleLimit&&
-     installed.get(f.id)?.size>=f.need&&!f.exhibit){
-   // Refresh a visible exterior module, never a road, portal or district core.
+  const canCycle=e.type==='repair'&&ready.size===2&&!reduced.matches&&f.id<world.visibleLimit&&
+     installed.get(f.id)?.size>=f.need&&!f.exhibit;
+  if(e.type==='repair'&&(canCycle||e.matter)){
+   // Renew an exterior module, never a road, portal or district core.
    const units=installed.get(f.id);
-   const part=constructionParts(f).filter(p=>units.has(p.unit)&&p.unit>1&&p.z>=.12
+   const part=constructionParts(f).filter(p=>units?.has(p.unit)&&p.unit>1&&p.z>=.12
      &&p.kind!=='foundation'&&p.kind!=='core').sort((a,b)=>b.z+b.h-a.z-a.h)[0];
-   if(part)cycle=renewal.accept(e,f,part.unit);
+   if(part)e.surfaceUnit=part.unit;
+   if(canCycle)cycle=renewal.accept(e,f,e.surfaceUnit);
   }
   assembly.enqueue(cycle??e);
  }
@@ -265,10 +282,12 @@ function renderMaterialYards(){
   }
   group.dataset.waiting=String(pending);
   group.dataset.stock=String(stored);
-  let diamonds='';
-  for(let i=0;i<Math.min(3,stored+(pending?1:0));i++)
-   diamonds+=`M${i*8} 0l5 -3 5 3 -5 3Z`;
-  group.innerHTML=`<path d="${diamonds}" fill="#c0ed8f" stroke="#181c1b" stroke-width="1"/>`;
+  const tokens=world.salvage.yardTokens(id).slice(0,3);
+  group.dataset.tokens=tokens.map(t=>t.id).join(',');
+  group.innerHTML=tokens.map((t,i)=>{
+   const seed=materialSeed(t.site,t.unit),[ink,light]=materialColor(seed,facility.project,true);
+   return `<g transform="translate(${i*12} 0)"><path d="M1 -2l5 -5 5 5-5 5Z" fill="#192523" stroke="${ink}" stroke-width=".8"/><path d="${cargoGlyph(seed)}" fill="${light}"/></g>`;
+  }).join('');
  }
  materialDirty.clear();
 }
@@ -456,6 +475,7 @@ function updateWorld(){
 }
 function drawWorkers(now){
  const still=reduced.matches;
+ const screenTop=(scrollY-plan.top)/plan.scale,screenEnd=screenTop+innerHeight/plan.scale;
  const seen=new Set();
  for(const a of world.agents){
   const job=assembly.working.get(a.id);
@@ -478,10 +498,11 @@ function drawWorkers(now){
    crate.setAttribute('d','M6 -5l5 3v6l-5 3-5-3v-6ZM1 -2l5 3 5-3M6 1v6');
    crate.setAttribute('class','salvage-crate');
    crate.style.display='none';
-   g.append(glow,core,crate);workerLayer.append(g);
+   const inside=document.createElementNS(ns,'path');inside.style.display='none';
+   g.append(glow,core,crate,inside);workerLayer.append(g);
    const ink=a.home===0?'#ffe6b4':world.facilities[a.home].project==='pod'?'#f5b179':'#9aeadd';
    g.setAttribute('fill',ink);
-   worker={g,core,glow,crate,x,y};workers.set(a.id,worker);
+   worker={g,core,glow,crate,inside,x,y};workers.set(a.id,worker);
   }
   const factor=still||actualFirstFrame||job?1:.52;
   worker.x+=(x-worker.x)*factor;worker.y+=(y-worker.y)*factor;
@@ -494,12 +515,35 @@ function drawWorkers(now){
    worker.activity=job?.type;
   }
   if(job?.type==='road'){
-   visibleRoads.set(job.events[0].roadID,pose.laid);
+   const e=job.events[0];
+   visibleRoads.set(e.roadID,pose.laid);
+   const token=e.connector?.reclaimed;
+   if(token&&pose.contact&&y>=screenTop-25&&y<=screenEnd+25){
+    let paving=job.paving;
+    if(!paving){
+     const root=document.createElementNS(ns,'g');
+     const seed=materialSeed(token.site,token.unit);
+     root.dataset.grains='recasting';root.dataset.token=token.id;
+     root.innerHTML=materialColor(seed,null,true).map(ink=>`<path fill="${ink}"/>`).join('');
+     guides.append(root);
+     paving=job.paving={root,grains:makeMatter({surfaces:[],target:[0,0],seed,count:18})};
+    }
+    const phase=.5+Math.sin(pose.laid*17)*.24;
+    paving.root.setAttribute('transform',`translate(${points(x)} ${points(y)})`);
+    for(const [i,d] of paintMatter(paving.grains,[0,-3],phase,2.1,[0,0]).entries())paving.root.children[i].setAttribute('d',d);
+   }else if(job.paving){job.paving.root.remove();job.paving=null;}
   }
-  const material=!job&&(a.salvageToken?'returning':a.reclaimedCargo?.length?'reused':'');
-  if(worker.material!==material){
-   worker.material=material;worker.crate.style.display=material?'':'none';
-   if(material)worker.g.dataset.material=material;else delete worker.g.dataset.material;
+  const reclaimed=job?.type==='road'?job.events[0].connector?.reclaimed:!job?(a.salvageToken??a.reclaimedCargo?.[0]):null;
+  const material=reclaimed?(a.salvageToken?'returning':'reused'):'';
+  if(worker.material!==material||worker.token!==reclaimed?.id){
+   worker.material=material;worker.token=reclaimed?.id;
+   worker.crate.style.display=worker.inside.style.display=material?'':'none';
+   if(material){
+    worker.g.dataset.material=material;worker.g.dataset.token=reclaimed.id;
+    const seed=materialSeed(reclaimed.site,reclaimed.unit);
+    worker.inside.setAttribute('d',cargoGlyph(seed));
+    worker.inside.setAttribute('fill',materialColor(seed,null,true)[1]);
+   }else{delete worker.g.dataset.material;delete worker.g.dataset.token;}
   }
   const crossing=a.task?.crossingStreet??null;
   if(worker.crossing!==crossing){
@@ -517,29 +561,36 @@ function drawWorkers(now){
    let mark=workMarks.get(a.id);
    if(!mark){
     const g=document.createElementNS(ns,'g');
-    g.innerHTML='<g class="install-part"></g><path class="install-grains"></path><path class="install-outline" fill="none" stroke="#f2bc86" stroke-width="1.5" stroke-dasharray="3 4"/><path class="install-tool" fill="none" stroke="#fff4c2" stroke-width="1.8"/>';
-    guides.append(g);mark={g,part:g.firstElementChild,grains:g.children[1],site:g.children[2],tool:g.lastElementChild,job:null};workMarks.set(a.id,mark);
+    g.innerHTML='<g class="install-part"></g><path class="install-grains"></path><path class="install-grains light"></path><path class="install-outline" fill="none" stroke="#f2bc86" stroke-width="1.5" stroke-dasharray="3 4"/><path class="install-tool" fill="none" stroke="#fff4c2" stroke-width="1.8"/>';
+    guides.append(g);mark={g,part:g.firstElementChild,grains:[g.children[1],g.children[2]],site:g.children[3],tool:g.lastElementChild,job:null};workMarks.set(a.id,mark);
    }
    if(mark.job!==job){
-    mark.job=job;mark.part.replaceChildren();mark.grains.setAttribute('d','');mark.samples=[];
-    const f=world.facilities[job.facility];
-    if(job.type==='build'||job.type==='renewal')mark.part.innerHTML=renderBlueprints({facilities:[f],visibleLimit:f.id+1},project,14,{omitEngine:true,installed:new Map([[f.id,new Set(job.events.map(e=>e.unit))]])});
-    if(job.type==='exhibit-build'&&job.events[0].unit===1){
+    mark.job=job;mark.part.replaceChildren();
+    for(const path of mark.grains)path.setAttribute('d','');
+    mark.w=[0,0];mark.bg=[];mark.archive=[];
+    const f=world.facilities[job.facility],first=job.events[0],reclaimed=job.events.find(e=>e.matter)?.matter;
+    const units=new Set(job.events.map(e=>e.unit??e.surfaceUnit));
+    if(job.type==='build'||job.type==='renewal')mark.part.innerHTML=renderBlueprints({facilities:[f],visibleLimit:f.id+1},project,14,{omitEngine:true,installed:new Map([[f.id,units]])});
+    if(job.type==='exhibit-build'&&first.unit===1){
      const shell=terminals.get(f.exhibit.id)?.casing;
      if(shell)mark.part.append(shell.cloneNode(true));
     }
-    // Sample the delivered model's actual faces. The reveal finishes exactly
-    // on those faces, never as ambient confetti over a completed building.
-    const faces=Array.from(mark.part.querySelectorAll('polygon'));
-    mark.grains.setAttribute('fill',f.project==='pod'?'#f2bb86':'#a6e4da');
-    for(let i=0,n=Math.min(14,faces.length);i<n;i++){
-     const face=faces[Math.floor(i*faces.length/n)];
-     const pts=face.points;
-     let x=0,y=0;
-     for(let j=0;j<pts.numberOfItems;j++){x+=pts.getItem(j).x;y+=pts.getItem(j).y;}
-     if(!pts.numberOfItems)continue;
-     mark.samples.push({x:x/pts.numberOfItems,y:y/pts.numberOfItems,wave:Math.sin(i*2.39)});
+    const parts=job.type==='exhibit-build'||job.type==='repair'&&!reclaimed?[]:constructionParts(f).filter(p=>units.has(p.unit));
+    let faces=surfaces(parts,f,project);
+    const slot=job.type==='exhibit-build'&&first.unit===1?terminals.get(f.exhibit.id)?.slot:null;
+    if(slot)faces=[{weight:1,at:(i,seed)=>[slot.x+((i*37+seed)%101)/101*slot.w,slot.y+((i*59+seed)%103)/103*slot.h]}];
+    const native=materialSeed(f.id,first.unit??first.surfaceUnit??0);
+    const seed=reclaimed?materialSeed(reclaimed.site,reclaimed.unit):native;
+    const count=plan.scale<.57?38:64;
+    if(faces.length){
+     mark.bg=makeMatter({surfaces:faces,target:job.target,seed,count});
+     if(job.type==='renewal')mark.archive=makeMatter({surfaces:faces,target:job.target,seed:native,count});
     }
+    mark.ink=materialColor(seed,f.project,Boolean(reclaimed));
+    mark.recoveryInk=materialColor(native,f.project,true);
+    const [ux,uy]=project(f.x,f.y);
+    mark.yard=[ux+24,uy+7];
+    if(reclaimed)mark.g.dataset.token=reclaimed.id;else delete mark.g.dataset.token;
    }
    const [tx,ty]=job.target, size=job.type==='exhibit-build'||job.type==='renewal'?15:9;
    const service=job.type==='renewal'?servicePhase(pose.progress):null;
@@ -547,21 +598,34 @@ function drawWorkers(now){
    if(service&&pose.progress>=.46&&!job.retired){
     job.retired=true;world.salvage.retire(world,job.events[0]);
    }
-   const carry=pose.contact?1:.32+.68*(pose.progress/.59);
-   mark.part.setAttribute('transform',`translate(${pose.contact?tx:x} ${pose.contact?ty:y}) scale(${carry}) translate(${-tx} ${-ty})`);
-   const opacity=service?service==='dismantling'?Math.max(0,1-(pose.progress-.25)/.21):service==='rebuilding'?Math.min(1,(pose.progress-.68)/.31):0:pose.contact?.35+.61*Math.max(0,(pose.progress-.62)/.38):.78;
-   mark.part.setAttribute('opacity',String(opacity));
-   if(mark.samples.length&&pose.contact&&(!service||service==='dismantling'||service==='rebuilding')){
-    const t=service==='dismantling'?1-Math.max(0,(pose.progress-.25)/.21):service==='rebuilding'?(pose.progress-.68)/.32:Math.max(0,(pose.progress-.59)/.41);
-    mark.grains.style.visibility='';
-    const grain=plan.scale<.67?3.5:2.4,u=t*t*(3-2*t);
-    let path='';
-    for(const {x:px,y:py,wave} of mark.samples){
-     const x=points(tx+(px-tx)*u+wave*26*Math.sin(t*Math.PI)),y=points(ty+(py-ty)*u-(1-u)*(16+wave*12));
-     path+=`M${x} ${y-grain}l${grain} ${grain} -${grain} ${grain} -${grain} -${grain}Z`;
+   const taking=service==='dismantling',putting=service==='rebuilding';
+   const t=taking?1-(pose.progress-.25)/.21:putting?(pose.progress-.68)/.32:Math.max(0,(pose.progress-.59)/.41);
+   mark.part.removeAttribute('transform');
+   const solid=taking?Math.max(0,(t-.73)/.27):service&&!putting?0:Math.max(0,(t-.51)/.49);
+   mark.part.setAttribute('opacity',points(solid));
+   const onScreen=ty>=screenTop-100&&ty<=screenEnd+100;
+   const grains= taking?mark.archive:mark.bg;
+   const painting=onScreen&&grains.length&&(!service||taking||putting);
+   if(painting){
+    const brushNear=brush&&now<brush.until&&Math.hypot(tx-brush.x,ty-brush.y)<Math.min(156,54/plan.scale);
+    if(brushNear){
+     mark.w[0]=mark.w[0]*.78+(tx-brush.x+brush.dx*.6)*.22;
+     mark.w[1]=mark.w[1]*.78+(ty-brush.y+brush.dy*.6)*.22;
+    }else{mark.w[0]*=.81;mark.w[1]*=.81;}
+    if(Math.hypot(...mark.w)>2)mark.g.dataset.stirred='true';else delete mark.g.dataset.stirred;
+    const source=taking?mark.yard:[pose.contact?tx:x+4,pose.contact?ty+8:y+4];
+    const ink=taking?mark.recoveryInk:mark.ink;
+    const paths=paintMatter(grains,source,t,plan.scale<.57?2.75:1.9,mark.w);
+    mark.g.dataset.grains=taking?'recovering':mark.g.dataset.token?'recasting':pose.contact?'assembling':'carrying';
+    for(let i=0;i<2;i++){
+     mark.grains[i].setAttribute('fill',ink[i]);
+     mark.grains[i].setAttribute('opacity',points((pose.contact?.89:.46)*(1-t**4)));
+     mark.grains[i].setAttribute('d',paths[i]);
     }
-    mark.grains.setAttribute('d',path);mark.grains.setAttribute('opacity',points(.93*(1-t*t)));
-   }else if(mark.samples.length)mark.grains.style.visibility='hidden';
+   }else if(mark.g.dataset.grains){
+    delete mark.g.dataset.grains;delete mark.g.dataset.stirred;
+    for(const path of mark.grains)path.setAttribute('d','');
+   }
    mark.site.setAttribute('d',`M${tx-size} ${ty}l${size} -${size/2} ${size} ${size/2} -${size} ${size/2}Z`);
    mark.site.setAttribute('opacity',pose.contact?'.8':'.35');
    mark.tool.setAttribute('d',pose.contact?`M${x} ${y}L${tx} ${ty}m-4 0h8m-4 -4v8`:`M${x-4} ${y+4}h8v7h-8Z`);

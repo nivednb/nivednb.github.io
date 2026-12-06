@@ -6,7 +6,7 @@ export function createAssembly({settle,resolve,near,still,active}){
  function enqueue(event){
   const {agent,facility,type}=event;
   if(!Number.isInteger(agent))return;
-  if(type==='repair'){
+  if(type==='repair'&&!event.matter){
    if(event.tick-(recentlyServiced.get(facility)??-Infinity)<170)return;
    recentlyServiced.set(facility,event.tick);
   }
@@ -34,7 +34,7 @@ export function createAssembly({settle,resolve,near,still,active}){
    job.origin=near(agent,job.target);
    job.start=now;
    // Only the visual dwell is accelerated during an intense parallel build.
-   job.duration=job.type==='renewal'?2420:job.type==='road'?(job.events[0].connector?2600:470):job.type==='exhibit-build'?550:job.type==='repair'?370:q.length>4?160:290;
+   job.duration=job.type==='renewal'?3020:job.type==='road'?(job.events[0].connector?2600:470):job.type==='exhibit-build'?550:job.events.some(e=>e.matter)?640:job.type==='repair'?370:job.facility<=2?735:q.length>4?190:330;
    working.set(agent,job);
   }
  }

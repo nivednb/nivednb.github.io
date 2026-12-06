@@ -46,17 +46,23 @@ export function createSalvage(){
   if(!token||token!==t.token)return;
   delete agent.salvageToken;
   token.depot=depot.id;
+  token.readyAt=world.tick+32; // Sort the delivered grains before the next crew can load them.
   const stock=depotStock.get(depot.id)??[];
   stock.push(token);depotStock.set(depot.id,stock);
   recovered++;world.produced++;
   record(world,'salvage-recovered',token,{facility:depot.id,agent:agent.id});
  }
+ function canReuse(target){
+  return depotStock.size>0&&(target.built<target.need||target.exhibit&&target.exhibit.built<target.exhibit.need||
+    target.annex&&target.annex.built<target.annex.need||target.hp<95);
+ }
  function load(world,agent,source,target,units,street=false){
-  if(!street&&!(target.built<target.need||target.exhibit&&target.exhibit.built<target.exhibit.need||
-    target.annex&&target.annex.built<target.annex.need||target.hp<95))return [];
+  if(!street&&!canReuse(target))return [];
   const stock=depotStock.get(source.id);
   if(!stock?.length)return [];
-  const cargo=stock.splice(0,units);
+  let count=0;
+  while(count<units&&count<stock.length&&stock[count].readyAt<=world.tick)count++;
+  const cargo=stock.splice(0,count);
   if(!stock.length)depotStock.delete(source.id);
   for(const token of cargo)record(world,'salvage-loaded',token,{facility:source.id,agent:agent.id});
   return cargo;
@@ -72,7 +78,9 @@ export function createSalvage(){
   reused++;
   record(world,'salvage-reused',token,{facility,agent:agent.id,depot:token.depot,kind});
  }
- return {retire,dispatch,cancel,collect,deliver,load,use,
+ return {retire,dispatch,cancel,collect,deliver,load,use,canReuse,
   atSite:id=>pending.has(id),atDepot:id=>depotStock.get(id)?.length??0,
+  availableAt:(id,tick)=>(depotStock.get(id)?.[0]?.readyAt??Infinity)<=tick,
+  yardTokens:id=>[pending.get(id),...(depotStock.get(id)??[]).slice(0,3)].filter(Boolean),
   get recovered(){return recovered;},get reused(){return reused;}};
 }

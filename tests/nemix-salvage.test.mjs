@@ -19,6 +19,11 @@ test('an original worn module reaches a depot and is attributed to later work',(
  assert.equal(timeline[2].facility,timeline[3].facility);
  assert.equal(world.facilities[timeline[2].facility].type,'storage');
  assert(['construction','exhibit','expansion','repair'].includes(reused.kind));
+ const installed=world.events.find(e=>e.matter?.id===reused.token);
+ assert.deepEqual(installed?.matter,{id:reused.token,site:timeline[0].facility,unit:timeline[0].module});
+ assert.equal(installed.facility,reused.facility);
+ assert.equal(installed.agent,reused.agent);
+ assert(timeline[3].tick>=timeline[2].tick+32);
  assert(timeline.every(e=>e.source===timeline[0].facility));
  assert(timeline.every((e,i)=>!i||timeline[i-1].tick<=e.tick));
 });
