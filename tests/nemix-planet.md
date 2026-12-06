@@ -51,3 +51,14 @@ Dust crosses the camera's near plane, and its optical wake peaks during travel.
 This never moves the document, and a fast fling, backing up, or a reduced-motion
 preference can skip the entrance. The colony state, portal hit targets and
 distant particle field keep the same rules as before.
+
+## Depth-speed warp
+
+The shot's camera path is unchanged. Nemix moves actual polar dust through
+three overlapping depth bands, with roughly 10× axial speed between the
+distant grains and the nearest. The pattern accelerates with zoom and
+reverses with pullback, including manual zoom. The trail is a projection of
+the grain's earlier 3D position, not a row of identical radial lines. Near
+plane and wrap fades retain the sense of an open tunnel. The same field and
+velocity constants drive WebGL and Canvas, with reduced-motion suppressing
+the transport.

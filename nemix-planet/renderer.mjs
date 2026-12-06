@@ -1,3 +1,4 @@
+import {warpSample,warpGLSL,bandSlot} from './warp.mjs?v=flow6';
 const stride=9;
 const vertex=`
 attribute vec3 p;
@@ -12,8 +13,10 @@ uniform vec4 gust; // NDC xy, arrival time, strength
 uniform float time;
 uniform float wider;
 uniform vec2 entry; // closeness and optical travel
+uniform vec3 flow; // travel phase, shutter phase, energy
 varying vec4 col;
 varying vec3 streak;
+${warpGLSL}
 void main(){
  float layer=attr.z;
  bool veil=layer>5.5;
@@ -31,7 +34,11 @@ void main(){
   vec3 swell=vec3(sin(dot(p,vec3(.31,.22,.11))-time*.53),cos(dot(p,vec3(-.25,.17,.21))-time*.71),sin(p.x*.12+p.y*.23-time*.43));
   q=p+swell*(layer<4.5?.71:.29);
  }
- if(veil)q+=vec3(c,a*.45,b)*.075*(.6+entry.x);
+ float wrap=0.;
+ if(veil){
+  vec4 sampleNow=transport(p,layer,flow.x,time);
+  q=sampleNow.xyz;wrap=sampleNow.w;
+ }
  vec3 r=q-eye;
  float z=dot(r,forward);
  vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
@@ -63,18 +70,34 @@ void main(){
  if(layer>2.5)size=max(size,1.1);
  if(veil){
   size=clamp(4.5/max(.3,z),1.,3.2);
-  intensity=attr.y*drift*mix(.065,.80,max(entry.x,entry.y*.86))*(1.-wider)*smoothstep(.20,.64,z);
+  float gate=1.-smoothstep(.12,.79,wider);
+  float life=smoothstep(0.,.15,wrap)*(1.-smoothstep(.83,1.,wrap));
+  intensity=attr.y*drift*mix(.09,.92,max(flow.z,entry.x*.64))*gate*life*smoothstep(.15,.55,z);
+  if(layer<7.)size*=.76;
  }
  if(space){
   size=(layer<4.5?1.26:1.04)*clamp(28./max(4.,z),.72,1.32);
   intensity*=mix(.68,1.04,wider);
  }
  if(z<.15){intensity=0.;uv=vec2(-2.);}
- vec2 axis=normalize(uv*vec2(optics.y/optics.x,1.)-vec2(0.,-.13)+vec2(.0001));
- float tail=veil?entry.y*clamp(length(uv)*1.44,.15,1.)*4.6:0.;
+ vec2 axis=vec2(1.,0.);
+ float tail=0.;
+ if(veil&&flow.z>.045&&intensity>.02){
+  vec4 old=transport(p,layer,flow.y,time-.047);
+  vec3 oldRay=old.xyz-eye;
+  float oldZ=dot(oldRay,forward);
+  if(abs(old.w-wrap)<.54&&oldZ>.13){
+   vec2 prev=vec2(dot(oldRay,right)*optics.x,dot(oldRay,up)*optics.y)/oldZ+vec2(0.,optics.z);
+   vec2 delta=(uv-prev)*aspect;
+   axis=normalize(delta+vec2(.0001));
+   float lane=floor(layer-6.);
+   float gain=lane<.5?11.:lane<1.5?18.:30.;
+   tail=clamp(length(delta)*gain*flow.z,0.,lane<.5?.92:lane<1.5?3.5:8.5);
+  }
+ }
  streak=vec3(axis,tail);
  col=vec4(ink*mix(.72,1.10,day+attr.z*.12),intensity);
- gl_PointSize=min(19.,attr.x*size*optics.w*(1.+tail));
+ gl_PointSize=min(27.,attr.x*size*optics.w*(1.+tail));
  gl_Position=vec4(uv,0.,1.);
 }`;
 const fragment=`
@@ -100,7 +123,7 @@ function gpu(canvas,gl,base){
  gl.useProgram(prog);
  const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
  slots.forEach(i=>gl.enableVertexAttribArray(i));
- const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow'].map(k=>[k,gl.getUniformLocation(prog,k)]));
  const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer();let prior;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
  gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function draw(buffer,count){
@@ -113,6 +136,7 @@ function gpu(canvas,gl,base){
   for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
   gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
   gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
+  gl.uniform3f(u.flow,c.flow.phase,c.flow.shutter,c.flow.energy);
   draw(env,base.length/stride);
   if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
   draw(city,settled.length/stride);
@@ -138,7 +162,7 @@ function software(canvas,ctx,base){
   }
   function batch(data){
    for(let i=0;i<data.length;i+=stride){
-    const l=data[i+8],air=l===1,veil=l===6,space=l>=4&&!veil,scale=air?.112:l===0?.04:.035;
+    const l=data[i+8],air=l===1,veil=l>=6,space=l>=4&&!veil,scale=air?.112:l===0?.04:.035;
     let x=data[i],y=data[i+1],z=data[i+2];
     const a=Math.sin(x*3.2+y*3.8+z*2.1-t*(air?1.55:2.08)),b=Math.cos(x*7.1-y*3.3+z*4.2+t*1.52),cc=Math.sin(-x*4.8+y*7.2+z*4.1-t*.74);
     const r=Math.hypot(x,y,z),ox=x,oz=z;
@@ -152,7 +176,11 @@ function software(canvas,ctx,base){
      y=y0+Math.cos(-x0*.25+y0*.17+z0*.21-t*.71)*wind;
      z=z0+Math.sin(x0*.12+y0*.23-t*.43)*wind;
     }
-    if(veil){const gust=.075*(.6+c.dive);x+=cc*gust;y+=a*.45*gust;z+=b*gust;}
+    let drift;
+    if(veil){
+     drift=warpSample(data[i],data[i+1],data[i+2],l,c.flow.phase,t);
+     [x,y,z]=drift.p;
+    }
     const X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2];
     const facing=-(x*X+y*Y+z*Z)/(r*Math.hypot(X,Y,Z));
     if(!space&&!veil&&facing<(air?-.25:-.03))continue;
@@ -176,19 +204,26 @@ function software(canvas,ctx,base){
       u+=dx/d/aspect*push;v+=dy/d*push;
      }
     }
-    const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(veil?(1-c.outward)*(.065+.735*Math.max(c.dive,c.rush*.86))*Math.min(1,Math.max(0,(depth-.20)/.44)):space?mask*(.68+.36*c.outward):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
+    const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(veil?Math.max(0,1-c.outward/.79)*(.09+.83*Math.max(c.flow.energy,c.dive*.64))*drift.fade*Math.min(1,Math.max(0,(depth-.15)/.4)):space?mask*(.68+.36*c.outward):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
     if(alpha<.04)continue;
     const red=data[i+3]*255,green=data[i+4]*255,blue=data[i+5]*255;
-    const size=data[i+6]*(veil?Math.max(1,Math.min(3.2,4.5/Math.max(.3,depth))):space?(l===4?1.26:1.04)*Math.max(.72,Math.min(1.32,28/Math.max(4,depth))):Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth)))*pixelRatio*.80;
+    const size=data[i+6]*(veil?Math.max(1,Math.min(3.2,4.5/Math.max(.3,depth)))*(l<7?.76:1):space?(l===4?1.26:1.04)*Math.max(.72,Math.min(1.32,28/Math.max(4,depth))):Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth)))*pixelRatio*.80;
     const sx=(u*.5+.5)*w,sy=(.5-v*.5)*h;
     const left=Math.round(sx),top=Math.round(sy),amount=alpha*Math.min(255,153+54*size);
     put(left,top,red,green,blue,amount);
-    if(veil&&c.rush>.18){
-     const x0=sx-w*.5,y0=sy-h*.565,norm=Math.hypot(x0,y0)||1;
-     const length=Math.min(11,Math.floor(c.rush*(3+size*2)*Math.min(1,norm/(h*.32))));
-     for(let step=1;step<=length;step++){
-      const glow=amount*.65*(1-step/(length+1));
-      put(Math.round(sx+x0/norm*step),Math.round(sy+y0/norm*step),red,green,blue,glow);
+    if(veil&&c.flow.energy>.06){
+     const old=warpSample(data[i],data[i+1],data[i+2],l,c.flow.shutter,t-.047);
+     const [a,b,z]=old.p;const rx=a-c.eye[0],ry=b-c.eye[1],rz=z-c.eye[2];
+     const zz=rx*c.forward[0]+ry*c.forward[1]+rz*c.forward[2];
+     if(Math.abs(old.u-drift.u)<.54&&zz>.13){
+      const U=(rx*c.right[0]+ry*c.right[1]+rz*c.right[2])*c.fx/zz;
+      const V=(rx*c.up[0]+ry*c.up[1]+rz*c.up[2])*c.fy/zz+c.center;
+      const dx=(u-U)*w*.5,dy=(V-v)*h*.5,lane=bandSlot(l);
+      const n=Math.hypot(dx,dy),length=Math.min([2,10,19][lane],Math.floor(n*c.flow.energy));
+      if(n>.01)for(let step=1;step<=length;step++){
+       const glow=amount*.79*(1-step/(length+1));
+       put(Math.round(sx-dx/n*step),Math.round(sy-dy/n*step),red,green,blue,glow);
+      }
      }
     }
     if(size>1.22){
