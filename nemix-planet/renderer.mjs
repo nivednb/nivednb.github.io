@@ -11,10 +11,13 @@ uniform vec4 optics; // fov x/y, vertical composition, pixel ratio
 uniform vec4 gust; // NDC xy, arrival time, strength
 uniform float time;
 uniform float wider;
+uniform vec2 entry; // closeness and optical travel
 varying vec4 col;
+varying vec3 streak;
 void main(){
  float layer=attr.z;
- bool space=layer>3.5;
+ bool veil=layer>5.5;
+ bool space=layer>3.5&&!veil;
  vec3 n=normalize(p);
  float air=(layer>.5 && layer<1.5)?1.:0.;
  float world=layer<.5?1.:0.;
@@ -28,6 +31,7 @@ void main(){
   vec3 swell=vec3(sin(dot(p,vec3(.31,.22,.11))-time*.53),cos(dot(p,vec3(-.25,.17,.21))-time*.71),sin(p.x*.12+p.y*.23-time*.43));
   q=p+swell*(layer<4.5?.71:.29);
  }
+ if(veil)q+=vec3(c,a*.45,b)*.075*(.6+entry.x);
  vec3 r=q-eye;
  float z=dot(r,forward);
  vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
@@ -57,22 +61,32 @@ void main(){
  if(air>0.)intensity*=mix(.84,1.58,edge)*mix(.83,1.15,wider);
  float size=clamp(7.8/max(1.,z),.88+(.29*wider)*(air+world),2.65);
  if(layer>2.5)size=max(size,1.1);
+ if(veil){
+  size=clamp(4.5/max(.3,z),1.,3.2);
+  intensity=attr.y*drift*mix(.065,.80,max(entry.x,entry.y*.86))*(1.-wider)*smoothstep(.20,.64,z);
+ }
  if(space){
   size=(layer<4.5?1.26:1.04)*clamp(28./max(4.,z),.72,1.32);
   intensity*=mix(.68,1.04,wider);
  }
  if(z<.15){intensity=0.;uv=vec2(-2.);}
- col=vec4(ink*mix(.72,1.15,day+attr.z*.16),intensity);
- gl_PointSize=attr.x*size*optics.w;
+ vec2 axis=normalize(uv*vec2(optics.y/optics.x,1.)-vec2(0.,-.13)+vec2(.0001));
+ float tail=veil?entry.y*clamp(length(uv)*1.44,.15,1.)*4.6:0.;
+ streak=vec3(axis,tail);
+ col=vec4(ink*mix(.72,1.10,day+attr.z*.12),intensity);
+ gl_PointSize=min(19.,attr.x*size*optics.w*(1.+tail));
  gl_Position=vec4(uv,0.,1.);
 }`;
 const fragment=`
 precision mediump float;
 varying vec4 col;
+varying vec3 streak;
 void main(){
- float r=length(gl_PointCoord-.5)*2.;
+ vec2 d=(gl_PointCoord-.5)*2.;
+ float along=dot(d,streak.xy),across=dot(d,vec2(-streak.y,streak.x));
+ float r=length(vec2(along,across*(1.+streak.z)));
  float a=1.-smoothstep(.19,1.,r);
- gl_FragColor=vec4(col.rgb,col.a*a);
+ gl_FragColor=vec4(col.rgb,col.a*a/(1.+streak.z*.134));
 }`;
 function gpu(canvas,gl,base){
  const shader=(type,source)=>{
@@ -86,7 +100,7 @@ function gpu(canvas,gl,base){
  gl.useProgram(prog);
  const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
  slots.forEach(i=>gl.enableVertexAttribArray(i));
- const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry'].map(k=>[k,gl.getUniformLocation(prog,k)]));
  const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer();let prior;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
  gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function draw(buffer,count){
@@ -98,7 +112,7 @@ function gpu(canvas,gl,base){
   gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
   for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
   gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
-  gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);
+  gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
   draw(env,base.length/stride);
   if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
   draw(city,settled.length/stride);
@@ -124,7 +138,7 @@ function software(canvas,ctx,base){
   }
   function batch(data){
    for(let i=0;i<data.length;i+=stride){
-    const l=data[i+8],air=l===1,space=l>=4,scale=air?.112:l===0?.04:.035;
+    const l=data[i+8],air=l===1,veil=l===6,space=l>=4&&!veil,scale=air?.112:l===0?.04:.035;
     let x=data[i],y=data[i+1],z=data[i+2];
     const a=Math.sin(x*3.2+y*3.8+z*2.1-t*(air?1.55:2.08)),b=Math.cos(x*7.1-y*3.3+z*4.2+t*1.52),cc=Math.sin(-x*4.8+y*7.2+z*4.1-t*.74);
     const r=Math.hypot(x,y,z),ox=x,oz=z;
@@ -138,9 +152,10 @@ function software(canvas,ctx,base){
      y=y0+Math.cos(-x0*.25+y0*.17+z0*.21-t*.71)*wind;
      z=z0+Math.sin(x0*.12+y0*.23-t*.43)*wind;
     }
+    if(veil){const gust=.075*(.6+c.dive);x+=cc*gust;y+=a*.45*gust;z+=b*gust;}
     const X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2];
     const facing=-(x*X+y*Y+z*Z)/(r*Math.hypot(X,Y,Z));
-    if(!space&&facing<(air?-.25:-.03))continue;
+    if(!space&&!veil&&facing<(air?-.25:-.03))continue;
     let mask=1;
     if(space){
      const distance=Math.hypot(X,Y,Z),near=-(X*c.eye[0]+Y*c.eye[1]+Z*c.eye[2])/distance;
@@ -161,13 +176,21 @@ function software(canvas,ctx,base){
       u+=dx/d/aspect*push;v+=dy/d*push;
      }
     }
-    const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(space?mask*(.68+.36*c.outward):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
+    const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(veil?(1-c.outward)*(.065+.735*Math.max(c.dive,c.rush*.86))*Math.min(1,Math.max(0,(depth-.20)/.44)):space?mask*(.68+.36*c.outward):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
     if(alpha<.04)continue;
     const red=data[i+3]*255,green=data[i+4]*255,blue=data[i+5]*255;
-    const size=data[i+6]*(space?(l===4?1.26:1.04)*Math.max(.72,Math.min(1.32,28/Math.max(4,depth))):Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth)))*pixelRatio*.80;
+    const size=data[i+6]*(veil?Math.max(1,Math.min(3.2,4.5/Math.max(.3,depth))):space?(l===4?1.26:1.04)*Math.max(.72,Math.min(1.32,28/Math.max(4,depth))):Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth)))*pixelRatio*.80;
     const sx=(u*.5+.5)*w,sy=(.5-v*.5)*h;
     const left=Math.round(sx),top=Math.round(sy),amount=alpha*Math.min(255,153+54*size);
     put(left,top,red,green,blue,amount);
+    if(veil&&c.rush>.18){
+     const x0=sx-w*.5,y0=sy-h*.565,norm=Math.hypot(x0,y0)||1;
+     const length=Math.min(11,Math.floor(c.rush*(3+size*2)*Math.min(1,norm/(h*.32))));
+     for(let step=1;step<=length;step++){
+      const glow=amount*.65*(1-step/(length+1));
+      put(Math.round(sx+x0/norm*step),Math.round(sy+y0/norm*step),red,green,blue,glow);
+     }
+    }
     if(size>1.22){
      const shade=amount*Math.min(.61,(size-1)*.52);
      put(left+1,top,red,green,blue,shade);put(left,top+1,red,green,blue,shade);

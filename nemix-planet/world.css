@@ -4,3 +4,6 @@
 @media(max-width:600px){.chapter{top:clamp(72px,15%,125px);max-width:78%}.chapter h1{font-size:clamp(42px,11vw,61px)}.chapter .mono{font-size:9px;margin-bottom:9px}.chapter>p:last-child{max-width:27ch;margin-top:8px;font-size:13px}.gate{font-size:13px;padding:8px 26px 8px 11px}.gate small{display:none}.gate .arrow{top:14px;right:8px}.meter{display:none}.rail{bottom:max(12px,env(safe-area-inset-bottom))}.mast{padding-bottom:11px}.mast .mono,.cue,.step .mono{font-size:8.5px}}
 @media(max-height:520px){.chapter{top:62px}.chapter h1{font-size:37px}.chapter>p:last-child{line-height:1.22}.mast{top:11px}.rail{bottom:8px}}
 @media(prefers-reduced-motion:reduce){.gate{scroll-behavior:auto}}
+/* A little room for the scene during the crossing; links never dim or move
+   outside their usual clamped positions. */
+.chapter{opacity:calc(1 - var(--passage,0)*.33)}

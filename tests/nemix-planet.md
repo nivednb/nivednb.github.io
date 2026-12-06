@@ -42,3 +42,12 @@ The interplanetary medium is a separate set of points in the same XYZ scene.
 It crosses the viewport, moves in coherent bands, shares the brush interaction,
 and is occluded where viewed through the planet. Canvas renders a smaller
 sample of the same volume. There is still just one planet.
+
+## The crossing
+
+A short first scroll brings the viewpoint through fixed 3D sheets of particle
+mist and settles at the basin; continuing to scroll draws the view out to orbit.
+Dust crosses the camera's near plane, and its optical wake peaks during travel.
+This never moves the document, and a fast fling, backing up, or a reduced-motion
+preference can skip the entrance. The colony state, portal hit targets and
+distant particle field keep the same rules as before.

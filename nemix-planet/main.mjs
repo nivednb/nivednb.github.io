@@ -1,6 +1,6 @@
-import {landscape,interspace,lotus,lens,cameraPoint,facilityPoint,surface,clamp,smooth,mix} from './space.mjs?v=frontier4';
+import {landscape,interspace,passageDust,makeEntry,lotus,lens,cameraPoint,facilityPoint,surface,clamp,smooth,mix} from './space.mjs?v=entry5';
 import {city,authorization} from './civilization.mjs?v=frontier4';
-import {renderer} from './renderer.mjs?v=frontier4';
+import {renderer} from './renderer.mjs?v=entry5';
 
 const doc=document.documentElement;
 const scene=document.querySelector('#window');
@@ -12,12 +12,12 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let small=innerWidth<660;
 const params=new URLSearchParams(location.search);
 const cssSize={w:0,h:0,ratio:1};
-const simulation=city();
+const simulation=city(),entry=makeEntry();
 const petals=lotus();
 const join=(a,b)=>{const all=new Float32Array(a.length+b.length);all.set(a);all.set(b,a.length);return all;};
 const sky=interspace(small?3300:4700);
 const portableSky=interspace(small?1650:2250);
-const full=join(sky,landscape(small?16100:28700)),portable=join(portableSky,landscape(small?5900:7600));
+const full=join(join(sky,passageDust(small?970:1660)),landscape(small?16100:28700)),portable=join(join(portableSky,passageDust(small?560:760)),landscape(small?5900:7600));
 const gestures={yaw:0,pitch:0,zoom:1};
 let desired={...gestures},touchSession=null,camera,progress=0,painted=0,last=0,eyeFrame=0,time=0;
 const brush={x:2,y:2,t:-99,strength:0};
@@ -136,7 +136,9 @@ function render(now){
  const pixels=window.scrollY, raw=clamp(pixels/room);
  progress=reduced.matches?raw:mix(progress,raw,.14);
  for(const k of Object.keys(gestures))gestures[k]=mix(gestures[k],desired[k],.18);
- camera=lens(progress,cssSize.w/cssSize.h,gestures);
+ const beat=entry(now,pixels,raw,reduced.matches,progress);
+ camera=lens(progress,cssSize.w/cssSize.h,gestures,beat,reduced.matches);
+ scene.style.setProperty('--passage',camera.rush.toFixed(3));
  simulation.advance(now,authorization(pixels,raw),raw);
  const quality=rendererState.mode==='canvas'?(small?6:5):small?2:1;
  const {moving,settled,extension}=simulation.points(now,quality);
@@ -149,6 +151,7 @@ function render(now){
  if(frame++%5===0){
   scene.dataset.roads=simulation.shownRoads.size;scene.dataset.crew=simulation.world.agents.filter(a=>a.home<simulation.world.visibleLimit).length;
   scene.dataset.time=time.toFixed(2);scene.dataset.distance=camera.d.toFixed(3);
+  scene.dataset.dive=camera.dive.toFixed(3);scene.dataset.rush=camera.rush.toFixed(3);
   scene.dataset.zoom=gestures.zoom.toFixed(3);scene.dataset.yaw=gestures.yaw.toFixed(3);
   scene.dataset.authorized=simulation.world.visibleLimit;scene.dataset.reused=simulation.world.salvage.reused;
   scene.dataset.sitesSurveyed=simulation.remote.sites.length;

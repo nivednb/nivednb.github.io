@@ -21,14 +21,58 @@ export function surface(x,z,y=0){
 }
 export function local(x,y){return [(x-y)*.060,(x+y)*.045];}
 export function facilityPoint(x,y,h=0){return surface(...local(x,y),h);}
-export function lens(p,aspect,{yaw=0,pitch=0,zoom=1}={}){
- const outward=smooth((p-.34)/.65), dive=Math.sin(Math.PI*clamp(p/.32))**2;
- const az=mix(.26,.64,outward)+yaw, elev=clamp(mix(1.13,.77,outward)+pitch,.19,1.52);
- const at=[0,mix(3.19,.25,outward),0];
- const d=(mix(4.35,Math.max(10.6,8.22/aspect),outward)-dive*1.26)/zoom;
+const openingTarget=[0,3.19,0];
+const polarRay=[Math.sin(.26)*Math.cos(1.13),Math.sin(1.13),Math.cos(.26)*Math.cos(1.13)];
+export const ENTRY_MS=1950;
+export function entryBeat(t){
+ const phase=clamp(t);
+ const approach=smooth((phase-.025)/.42),release=smooth((phase-.50)/.49);
+ const dive=approach*(1-release);
+ const rush=Math.sin(Math.PI*smooth((phase-.035)/.61))**2*(1-release*.54);
+ return {dive,rush};
+}
+// The first small swipe triggers a short view change, never page movement.
+// A jump straight to the basin/orbit skips the impulse rather than fighting it.
+export function makeEntry(){
+ let start=null,used=false;
+ return function entry(now,pixels,raw,still,visual=raw){
+  if(still){if(pixels>=14)used=true;start=null;return entryBeat(0);}
+  if(!used&&pixels>=14){
+   used=true;if(raw<.24)start=now;
+  }
+  if(start===null)return entryBeat(0);
+  if(pixels<13||visual>=.36||now-start>=ENTRY_MS){start=null;return entryBeat(0);}
+  const beat=entryBeat((now-start)/ENTRY_MS),weight=1-smooth((visual-.20)/.16);
+  return {dive:beat.dive*weight,rush:beat.rush*weight};
+ };
+}
+export function lens(p,aspect,{yaw=0,pitch=0,zoom=1}={},beat={dive:0,rush:0},still=false){
+ const outward=smooth((p-.34)/.65);
+ const nativeDive=still?0:smooth(p/.15)*(1-smooth((p-.155)/.19))*.88;
+ const dive=1-(1-nativeDive)*(1-beat.dive);
+ const az=mix(.26,.64,outward)+yaw+.12*dive-.06*beat.rush;
+ const elev=clamp(mix(1.13,.77,outward)+pitch-.13*dive,.19,1.52);
+ const at=[.09*dive,mix(openingTarget[1],.25,outward)+.027*dive,-.075*dive];
+ const d=(mix(4.35,Math.max(10.6,8.22/aspect),outward)-dive*2.50)/zoom;
  const eye=[at[0]+Math.sin(az)*Math.cos(elev)*d,at[1]+Math.sin(elev)*d,at[2]+Math.cos(az)*Math.cos(elev)*d];
  const forward=unit(sub(at,eye)), right=unit(cross(forward,[0,1,0])), up=cross(right,forward);
- return {eye,forward,right,up,d,fx:1.55/aspect,fy:1.55,center:mix(-.09,-.02,outward),outward};
+ const fy=1.55-dive*.17;
+ return {eye,forward,right,up,d,fx:fy/aspect,fy,center:mix(-.09,-.02,outward)-.042*dive,outward,dive,rush:beat.rush};
+}
+// Dust sheets live between the starting camera and the Engine. Getting close
+// can pass through them: points that go behind the camera are truly clipped.
+export function passageDust(count){
+ const out=[],right=unit(cross(polarRay,[0,1,0])),up=cross(right,polarRay);
+ const colours=[[.63,.43,.96],[.95,.49,.79],[.37,.72,.95],[1,.74,.62]];
+ for(let i=0;i<count;i++){
+  const u=rnd(i,233),v=rnd(i,235),w=rnd(i,257),a=u*TAU;
+  const lane=i%6,depth=1.08+lane*.43+v*.49+Math.sin(a*2+lane*.7)*.21;
+  const radius=.32+Math.pow(v,1.21)*1.95+.17*Math.sin(a*3+lane*.8);
+  const x=Math.cos(a)*radius,y=Math.sin(a)*radius*.76+Math.sin(a*2+lane*.87)*.12;
+  const p=openingTarget.map((o,j)=>o+polarRay[j]*depth+right[j]*x+up[j]*y);
+  point(out,p,colours[lane%4],.64+w*1.14,.28+w*.58,6);
+ }
+ return new Float32Array(out);
 }
 export function cameraPoint(p,c){
  const d=sub(p,c.eye),z=dot(d,c.forward);
