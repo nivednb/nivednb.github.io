@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Nemix Matter Lab: a touchable silk field that gathers into a planet. An isolated experiment.">
+<title>Matter Lab · Nemix</title>
+<link rel="stylesheet" href="./lab.css">
+<script type="module" src="./lab.mjs"></script>
+</head><body>
+<main id="lab" aria-label="Nemix Matter Lab">
+ <canvas id="matter" aria-label="Interactive three-dimensional particle field"></canvas>
+ <header class="mast">
+  <a href="/" class="home">‹ Nemix</a>
+  <div class="eyebrow">MATERIAL STUDY / 03</div>
+  <h1>Matter Lab</h1>
+  <p>Brush the silk. Gather the same matter into a world.</p>
+ </header>
+ <section class="deck" aria-label="Matter controls">
+  <div class="inputs">
+   <button id="shape" type="button" aria-pressed="false">Form planet</button>
+   <button id="pause" type="button" aria-pressed="false">Pause motion</button>
+   <label>Detail <select id="quality"></select></label>
+  </div>
+  <p id="guide">Drag to brush · pinch to zoom · two fingers to orbit</p>
+  <p id="status" role="status">Starting the particle field…</p>
+ </section>
+ <noscript><p class="fallback">The particle study needs JavaScript. <a href="/">Return to Nemix</a>.</p></noscript>
+</main></body></html>
