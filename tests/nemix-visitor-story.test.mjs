@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {storyBeat,journeyProgress,beats} from '../nemix-preview/visitor-story.mjs';
+import {storyBeat,journeyProgress,beats,entranceScale} from '../nemix-preview/visitor-story.mjs';
 import {viewportPlan} from '../nemix-preview/viewport.mjs';
 import {unlockedLimit} from '../nemix-preview/pacing.mjs';
 test('the first gesture retains its familiar unlock and the frontier remains scroll-gated',()=>{
@@ -18,4 +18,10 @@ test('narration cannot claim a stage before it exists',()=>{
  assert.equal(storyBeat({unlocked:true,roads:1,ready:1}),'assembling');
  assert.equal(storyBeat({unlocked:true,roads:2,ready:2}),'doors');
  assert(beats.living.line.includes('next'));
+});
+
+test('scale cue visits the same origin close up and returns to a stable city view',()=>{
+ assert(entranceScale(.35)>entranceScale(0));
+ assert(entranceScale(.35)>1.65);
+ assert.equal(entranceScale(1),1);
 });

@@ -19,9 +19,11 @@ try{
  await p.mouse.wheel(0,24);
  if(mode!=='reduced'){
   await p.waitForFunction(()=>+document.querySelector('#signal-opening').getAttribute('rx')>260&&document.querySelector('#story-field').hasAttribute('clip-path'));
+  await p.waitForFunction(()=>+document.querySelector('#world-lens').dataset.scale>1.55);
   await p.screenshot({path:stem+engine+'-'+mode+'-seam.png'});
  }
  await p.waitForFunction(()=>document.querySelectorAll('#station-controls a').length===2,{},{timeout:20000});
+ assert.equal(await p.locator('#world-lens').getAttribute('transform'),null);
  assert.equal(await p.locator('button').count(),0);
  assert.equal(await p.locator('main').getAttribute('data-chapter'),'doors');
  const gates=await p.locator('#station-controls a').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {w:r.width,h:r.height,y:r.y,bottom:r.bottom,detail:getComputedStyle(n.querySelector('small')).display,hits:n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};}));

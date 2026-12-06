@@ -33,3 +33,7 @@ Sources: [reference reel](https://www.youtube.com/watch?v=_U7rycD7lPA), [Joel Ca
 - The same two entrances remain reachable after a short scroll on the SE-size viewport.
 - The closing place follows a real built outer parcel and never moves or resets the visitor's scroll position.
 - Reuse and neighborhood traffic remain active after stopping. Default touch and desktop navigation never require a separate tour.
+
+## Scale cue
+
+The first deliberate scroll enters the seed's particle cloud. The SVG lens briefly moves from the near-field to a macro view of the same Lotus, then pulls back to normal map scale. The widening view is not a second map: the shrinking origin is embedded in the same live road network. No input is trapped, no camera path runs through the page, and the HTML gates are not scaled. A fast scroll or reduced-motion preference bypasses the zoom entirely.

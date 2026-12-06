@@ -3,14 +3,14 @@ import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
 import {applyScroll} from './pacing.mjs?rev=crew1';
 import {createAssembly,assemblyPose} from './assembly.mjs?rev=streets1';
 import {constructionParts} from './architecture.mjs';
-import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs?rev=signal1';
+import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs?rev=signal2';
 import {createRenewal,servicePhase} from './renewal.mjs';
 
 import {routeGeometry} from './route-work.mjs';
 
 import {createLinkworks} from './linkworks.mjs?rev=streets2';
 import {createTerrain} from './terrain.mjs';
-import {beats,storyBeat,journeyProgress,createSignal} from './visitor-story.mjs';
+import {beats,storyBeat,journeyProgress,createSignal} from './visitor-story.mjs?rev=signal2';
 import {planMounts} from './mount-layout.mjs';
 
 const svg=document.querySelector('#city');
@@ -34,7 +34,7 @@ const closing=document.querySelector('#closing-story'),closingMount=document.que
 const terrain=document.querySelector('#terrain');
 const field=document.querySelector('#story-field');
 field.style.visibility='hidden';
-const signal=createSignal({aperture:document.querySelector('#signal-opening'),field,embers:document.querySelector('#signal-embers'),seam:document.querySelector('#signal-seam'),image:document.querySelector('#signal-emblem')});
+const signal=createSignal({aperture:document.querySelector('#signal-opening'),field,embers:document.querySelector('#signal-embers'),seam:document.querySelector('#signal-seam'),image:document.querySelector('#signal-emblem'),lens:document.querySelector('#world-lens'),mist:document.querySelector('#signal-mist')});
 const parcels=new Set(),surface=createTerrain(terrain);
 let emblemScale=1,closingKey='',closingSite=null;
 
@@ -596,9 +596,9 @@ function frame(now){
  scheduleStreets();
  if(now-lastPaint>=24||actualFirstFrame){
   drawWorkers(now);drawRoads();renderMaterialYards();
-  if(!signal.done&&world.visibleLimit>1){
+  if(!signal.done){
    const first=[...routes.values()].slice(0,2).map(e=>{const f=world.facilities[e.facility];return project(f.x,f.y);});
-   signal.draw(now,{authorized:true,reduced:reduced.matches,emblemScale,sites:first});
+   signal.draw(now,{authorized:world.visibleLimit>1,reduced:reduced.matches,emblemScale,sites:first,skip:scrollY>innerHeight*.32});
   }
   lastPaint=now;
  }
