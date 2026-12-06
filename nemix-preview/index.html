@@ -5,38 +5,53 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Nived NB’s personal world. Scroll to build the paths to Living Mind and MyPod.">
   <title>Nemix · Nived NB</title>
-  <link rel="stylesheet" href="/nemix-preview/world.css?rev=streets2">
-  <script type="module" src="/nemix-preview/experience.mjs?rev=streets2"></script>
+  <link rel="stylesheet" href="/nemix-preview/world.css?rev=signal1">
+  <script type="module" src="/nemix-preview/experience.mjs?rev=signal1"></script>
 </head>
 <body>
   <main>
     <h1 class="sr-only">Nemix, a living technological civilization</h1>
-    <div class="genesis-copy" aria-hidden="true">
-      <span class="overline">01 / GENESIS</span>
+    <div class="genesis-copy">
+      <span class="overline">01 / THE SIGNAL</span>
       <p>N.Engine</p>
-      <span id="scroll-cue">Scroll to set the pioneers in motion <i>↓</i></span>
-      <span id="construction-note" hidden></span><span id="construction-count"></span>
+      <span id="opening-line">A world starts with a signal.</span>
+      <span id="scroll-cue">Scroll to follow it <i>↓</i></span>
+      <span id="construction-note" hidden></span><span id="construction-count" class="sr-only"></span>
     </div>
     <svg id="city" viewBox="0 0 1000 950" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Nemix city and its project entrances">
       <defs>
         <radialGradient id="aura">
           <stop stop-color="#533e66" stop-opacity=".30"/><stop offset="1" stop-color="#251b36" stop-opacity="0"/>
         </radialGradient>
+        <clipPath id="signal-aperture"><ellipse id="signal-opening" cx="500" cy="312" rx="1" ry="98"/></clipPath>
+        <radialGradient id="signal-dusk"><stop stop-color="#82629b" stop-opacity=".32"/><stop offset="1" stop-color="#352749" stop-opacity="0"/></radialGradient>
       </defs>
+      <g id="story-field" style="visibility:hidden" clip-path="url(#signal-aperture)" aria-hidden="true">
+        <ellipse cx="500" cy="356" rx="370" ry="219" fill="url(#signal-dusk)"/>
+        <g id="terrain"></g>
+      </g>
+      <path id="signal-seam" d="M500 208v233" stroke="#f7cfbf" stroke-width="2.1" opacity="0" aria-hidden="true"/>
       <g id="routes" aria-hidden="true"></g>
       <g id="scenery" aria-hidden="true"></g>
       <g id="genesis" aria-hidden="true">
         <ellipse cx="500" cy="301" rx="184" ry="124" fill="url(#aura)"/>
         <ellipse cx="500" cy="310" rx="108" ry="63" class="orbital-rail"/>
         <ellipse cx="500" cy="310" rx="95" ry="54" class="orbital-rail inner"/>
-        <image href="/nemix-preview/lotus-emblem.svg" x="426" y="214" width="148" height="148"/>
+        <image id="signal-emblem" href="/nemix-preview/lotus-emblem.svg" x="426" y="214" width="148" height="148"/>
       </g>
+      <g id="signal-embers" aria-hidden="true"></g>
+      <path id="closing-mount" fill="none" stroke="#8ac4c3" stroke-width="1.25" opacity=".55" aria-hidden="true"/>
       <g id="material-yard" aria-hidden="true"></g>
       <g id="entrances" aria-hidden="true"></g>
       <g id="work-guides" aria-hidden="true"></g>
       <g id="workers" aria-hidden="true"></g>
     </svg>
     <div id="station-controls" role="group" aria-label="Project entrances"></div>
+    <aside id="closing-story" hidden aria-labelledby="closing-title">
+      <span class="overline">04 / THE RETURN</span>
+      <h2 id="closing-title">The work goes on.</h2>
+      <p>Stay a while. Crews carry worn parts back through the same streets for whatever they build next.</p>
+    </aside>
     <p id="build-status" class="sr-only" aria-live="polite"></p>
     <noscript><p class="fallback">Explore <a href="/living-mind-tour-preview/">Living Mind</a> or <a href="/MyPod/">MyPod</a>.</p></noscript>
   </main>

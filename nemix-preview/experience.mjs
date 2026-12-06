@@ -3,12 +3,14 @@ import {renderBlueprints} from './blueprint-renderer.mjs?rev=crew1';
 import {applyScroll} from './pacing.mjs?rev=crew1';
 import {createAssembly,assemblyPose} from './assembly.mjs?rev=streets1';
 import {constructionParts} from './architecture.mjs';
-import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs?rev=renewal1';
+import {SCENE_WIDTH,viewportPlan,sceneHeight} from './viewport.mjs?rev=signal1';
 import {createRenewal,servicePhase} from './renewal.mjs';
 
 import {routeGeometry} from './route-work.mjs';
 
 import {createLinkworks} from './linkworks.mjs?rev=streets2';
+import {createTerrain} from './terrain.mjs';
+import {beats,storyBeat,journeyProgress,createSignal} from './visitor-story.mjs';
 import {planMounts} from './mount-layout.mjs';
 
 const svg=document.querySelector('#city');
@@ -25,8 +27,17 @@ const status=document.querySelector('#build-status');
 const narrative=document.querySelector('#construction-note');
 const counter=document.querySelector('#construction-count');
 const intro=document.querySelector('#scroll-cue');
+const firstLine=document.querySelector('#opening-line');
 const chapter=document.querySelector('.genesis-copy .overline');
 const worldTitle=document.querySelector('.genesis-copy p');
+const closing=document.querySelector('#closing-story'),closingMount=document.querySelector('#closing-mount');
+const terrain=document.querySelector('#terrain');
+const field=document.querySelector('#story-field');
+field.style.visibility='hidden';
+const signal=createSignal({aperture:document.querySelector('#signal-opening'),field,embers:document.querySelector('#signal-embers'),seam:document.querySelector('#signal-seam'),image:document.querySelector('#signal-emblem')});
+const parcels=new Set(),surface=createTerrain(terrain);
+let emblemScale=1,closingKey='',closingSite=null;
+
 
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const world=createWorld();
@@ -38,9 +49,9 @@ let displayedRecovered=-1,displayedReused=-1;
 let renewed=0,lastRenewed=-1,sceneTop=0,renderedTop=0;
 const ns='http://www.w3.org/2000/svg';
 const panelSpecs={
- foundation:{name:'Nived NB',tag:'Owner’s workshop',note:'A living portfolio',color:'#e4c0a3'},
- mind:{name:'Living Mind',tag:'01 / Research district',note:'Cognition, simulation & Lotus',href:'/living-mind-tour-preview/',color:'#a6e4da',icon:'M3 19L10 6l12 5 5 13M3 19l11 6 8-14M10 6l4 19 13-1'},
- pod:{name:'MyPod',tag:'02 / Sound workshop',note:'An offline music player',href:'/MyPod/',color:'#f2bb86',icon:'M3 14v4m4-8v12m4-16v20m4-17v14m4-20v26m4-21v16m4-12v8'}
+ foundation:{name:'Nived NB',tag:'Foundry / Nived NB',note:'A living portfolio',color:'#e4c0a3'},
+ mind:{name:'Living Mind',tag:'Think / Observatory',note:'Explore cognition, simulation and the Lotus.',href:'/living-mind-tour-preview/',color:'#a6e4da',icon:'M3 19L10 6l12 5 5 13M3 19l11 6 8-14M10 6l4 19 13-1'},
+ pod:{name:'MyPod',tag:'Listen / Workshop',note:'A quieter place for offline listening.',href:'/MyPod/',color:'#f2bb86',icon:'M3 14v4m4-8v12m4-16v20m4-17v14m4-20v26m4-21v16m4-12v8'}
 };
 const points=n=>Number(n.toFixed(2));
 const routes=new Map(),roadNodes=new Map(),terminals=new Map(),workers=new Map(),workMarks=new Map();
@@ -65,7 +76,7 @@ function viewport(){
  main.style.paddingTop=Math.max(0,plan.top+sceneTop*plan.scale)+'px';
  const center=plan.top+310*plan.scale;
  main.style.setProperty('--caption-top',Math.round(Math.max(66,center-(width<600?170:114)))+'px');
- const emblemScale=Math.max(1,Math.min(1.63,.65/plan.scale));
+ emblemScale=Math.max(1,Math.min(1.63,.65/plan.scale));
  genesis.setAttribute('transform',`translate(500 310) scale(${emblemScale}) translate(-500 -310)`);
  world.orbitRadius=4.7*emblemScale;
  layoutDirty=true;
@@ -190,9 +201,10 @@ function mountRoad(e,roadID,connector=null){
  if(e.edge)g.dataset.edge=e.edge;
  g.style.visibility='hidden';
  const lines=connector?[
+  ['road-terrain',36,ink,.175],
   ['road-halo',16,ink,.17],['road-bed',9,'#29242d',1],['road-trace',2.4,ink,.9]
  ]:[
-  ['road-halo',19,ink,.12],['road-bed',10,'#29242d',1],['road-trace',2.2,ink,.76]
+  ['road-terrain',42,ink,.145],['road-halo',19,ink,.12],['road-bed',10,'#29242d',1],['road-trace',2.2,ink,.76]
  ];
  for(const [name,width,color,opacity] of lines){
   const path=document.createElementNS(ns,'path');
@@ -262,15 +274,18 @@ function renderMaterialYards(){
 }
 function updateNarrative(){
  if(world.visibleLimit<=1)return;
- const phase=ready.size===2?'open':laidRoads.size?'building':'surveying';
- if(phase!==displayedPhase){
-  main.dataset.phase=phase;
+ const beat=storyBeat({unlocked:world.visibleLimit>1,roads:laidRoads.size,ready:ready.size});
+ if(beat!==displayedPhase){
+  main.dataset.phase=beat==='doors'?'open':beat;
+  main.dataset.chapter=beat;
   intro.hidden=true;
+  firstLine.hidden=true;
   narrative.hidden=false;
-  worldTitle.textContent=phase==='open'?'Nemix':'N.Engine';
-  chapter.textContent=phase==='open'?'03 / DISTRICTS ONLINE':'02 / CONSTRUCTION';
-  narrative.textContent=phase==='open'?'District crews build, repair and keep the city running.':phase==='building'?'The pioneers are laying roads and building the entrances.':'The pioneers are tracing the first roads.';
-  displayedPhase=phase;
+  const copy=beats[beat];
+  worldTitle.textContent=copy.title;
+  chapter.textContent=copy.label;
+  narrative.textContent=copy.line;
+  displayedPhase=beat;
  }
   const recovered=world.salvage.recovered,reused=world.salvage.reused;
  if(laidRoads.size!==displayedRouteCount||renewed!==lastRenewed||recovered!==displayedRecovered||reused!==displayedReused||localStreets!==lastStreets){
@@ -279,7 +294,7 @@ function updateNarrative(){
   if(renewed)counter.textContent+=` · ${renewed} RENEWED`;
   if(recovered){
    counter.textContent+=` · ${reused}/${recovered} SALVAGE REUSED`;
-   if(displayedRecovered<=0)narrative.textContent='Recovered parts travel back through the city for the next job.';
+
   }
   if(localStreets)counter.textContent+=` · ${localStreets} LINK${localStreets===1?'':'S'}`;
   displayedRecovered=recovered;displayedReused=reused;lastStreets=localStreets;
@@ -355,6 +370,31 @@ function updateExhibitions(){
   }
  }
 }
+function positionClosing(){
+ if(ready.size!==2||world.visibleLimit<26)return;
+ if(!closingSite){
+  const built=world.facilities.filter(f=>routes.get(f.id)?.edge==='south'&&f.id<world.visibleLimit&&(installed.get(f.id)?.size??0)>=f.need);
+  if(!built.length)return;
+  const frameEnd=world.pageFrame.end;
+  built.sort((a,b)=>project(b.x,b.y)[1]-project(a.x,a.y)[1]);
+  // Reveal the outpost once it is truly on the outer frontier, not beside the gates.
+  if(project(built[0].x,built[0].y)[1]<frameEnd*.72&&built.length<2&&installed.size<23)return;
+  closingSite=built[0];
+ }
+ const key=`${closingSite.id}/${plan.scale}/${innerHeight}`;
+ if(key===closingKey)return;
+ closingKey=key;
+ const [x,y]=project(closingSite.x,closingSite.y),w=main.clientWidth;
+ const size=Math.min(300,w*.70);
+ const left=x*plan.scale>w*.56?Math.max(22,x*plan.scale-size-20):Math.min(w-size-18,x*plan.scale+18);
+ const top=plan.top+y*plan.scale+32;
+ closing.hidden=false;
+ closing.dataset.site=closingSite.id;
+ closing.style.left=left+'px';closing.style.top=top+'px';closing.style.width=size+'px';
+ const end=(left+10)/plan.scale,lower=(top-plan.top)/plan.scale;
+ closingMount.setAttribute('d',`M${x} ${y}v12L${end} ${lower}m-8 0h16`);
+ sceneBottom=Math.max(sceneBottom,(top-plan.top+closing.offsetHeight)/plan.scale);
+}
 function adjustCanvas(){
  const bounds=entranceLayer.getBBox();
  const land=scenery.getBBox(),emblem=genesis.getBBox();
@@ -364,7 +404,8 @@ function adjustCanvas(){
 }
 function resizeScene(){
  const top=Math.max(-Math.floor(plan.top/plan.scale),Math.floor(sceneTop));
- const h=sceneHeight(sceneBottom,plan)-top;
+ const extent=ready.size===2?plan:{...plan,minHeight:innerHeight+plan.openingTravel};
+ const h=sceneHeight(sceneBottom,extent)-top;
  if(h!==renderedHeight||top!==renderedTop){
   main.style.paddingTop=(plan.top+top*plan.scale)+'px';
   svg.setAttribute('viewBox',`0 ${top} ${SCENE_WIDTH} ${h}`);renderedHeight=h;renderedTop=top;
@@ -372,8 +413,8 @@ function resizeScene(){
 }
 function updateWorld(){
  const limitBefore=world.visibleLimit;
- applyScroll(world,scrollY/plan.travel);
- if(limitBefore!==world.visibleLimit){geometryDirty=true;main.classList.add('has-construction');}
+ applyScroll(world,journeyProgress(scrollY,plan));
+ if(limitBefore!==world.visibleLimit){geometryDirty=true;main.classList.add('has-construction');field.style.visibility='';}
  for(let i=readTo;i<world.events.length;i++)applyEvent(world.events[i]);
  readTo=world.events.length;
  if(world.tick-lastPrune>600){
@@ -399,12 +440,18 @@ function updateWorld(){
    node.dataset.installed=visible.size;
    if(cut)node.dataset.renewing=cut;else delete node.dataset.renewing;
    if(routes.get(id)?.edge)node.dataset.edge=routes.get(id).edge;
+   if(!parcels.has(id)){
+    const [u,v]=project(f.x,f.y);
+    surface.install(u,v,f.project);
+    parcels.add(id);
+   }
 
   }
   changedFacilities.clear();
+  surface.paint();
  }
  if(layoutDirty)updateExhibitions();
- if(geometryDirty||layoutDirty)adjustCanvas();
+ if(geometryDirty||layoutDirty){positionClosing();adjustCanvas();}
  geometryDirty=layoutDirty=false;
 }
 function drawWorkers(now){
@@ -548,7 +595,12 @@ function frame(now){
  if(geometryDirty||layoutDirty)updateWorld();
  scheduleStreets();
  if(now-lastPaint>=24||actualFirstFrame){
-  drawWorkers(now);drawRoads();renderMaterialYards();lastPaint=now;
+  drawWorkers(now);drawRoads();renderMaterialYards();
+  if(!signal.done&&world.visibleLimit>1){
+   const first=[...routes.values()].slice(0,2).map(e=>{const f=world.facilities[e.facility];return project(f.x,f.y);});
+   signal.draw(now,{authorized:true,reduced:reduced.matches,emblemScale,sites:first});
+  }
+  lastPaint=now;
  }
  updateNarrative();
  requestAnimationFrame(frame);

@@ -97,3 +97,16 @@ a.terminal:hover,a.terminal:focus-visible{outline:2px solid var(--t);outline-off
 }
 [data-crossing-street]>circle:last-of-type{stroke:#dbeed9;stroke-width:1.55}
 @media(max-width:510px){#construction-count{font-size:7.5px;letter-spacing:.13em}}
+
+/* The story is the landscape, not a row of cards over a map. */
+#opening-line{display:block;color:#e1cddb;font-size:clamp(12px,1.3vw,16px);margin-bottom:5px}
+#opening-line[hidden],#closing-story[hidden]{display:none}
+#closing-story{position:absolute;z-index:1;pointer-events:none;color:#ece9ef;padding:14px 0 0 12px;border-top:1px solid #6d9a9a;text-shadow:0 1px 5px #090911,0 0 15px #090911}
+#closing-story .overline{color:#a7d6cf;font-size:8.5px}
+#closing-story h2{margin:.16em 0 .30em;font-weight:470;font-size:clamp(20px,3vw,35px);line-height:1;letter-spacing:-.06em}
+#closing-story p{margin:0;color:#d4cbda;font-size:clamp(11px,1.25vw,14px);line-height:1.55}
+.has-construction .genesis-copy{max-width:min(86vw,440px)}
+.has-construction[data-chapter=opening] .genesis-copy p,
+.has-construction[data-chapter=assembling] .genesis-copy p{font-size:clamp(29px,4.6vw,57px)}
+#signal-seam{pointer-events:none}
+@media(max-width:510px){#closing-story{padding-top:10px;padding-left:9px}}

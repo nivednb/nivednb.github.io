@@ -5,9 +5,10 @@ const INITIAL_SCENE_BOTTOM = 390;
 // Use physical scroll distance, not a fraction of a document whose height grows.
 export function viewportPlan(width, height) {
   const scale = width / SCENE_WIDTH;
-  const travel = Math.round(Math.max(160, Math.min(300, height * (width <= 600 ? .23 : .32))));
+  const openingTravel = Math.round(Math.max(160, Math.min(300, height * (width <= 600 ? .23 : .32))));
+  const travel = Math.round(Math.max(openingTravel+78,Math.min(405,height*.44)));
   const top = Math.max(0, Math.round(height * (width <= 600 ? .53 : .46) - GENESIS_Y * scale));
-  return { travel, top, minHeight: height + travel, scale };
+  return { travel, openingTravel, top, minHeight: height + travel, scale };
 }
 
 export function sceneHeight(bottom, { top, minHeight, scale }) {
