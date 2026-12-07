@@ -9,7 +9,7 @@ uniform vec3 right;
 uniform vec3 up;
 uniform vec3 forward;
 uniform vec4 optics; // fov x/y, vertical composition, pixel ratio
-uniform vec4 gust; // NDC xy, arrival time, strength
+uniform vec4 gust[8]; // NDC xy, arrival time, strength
 uniform float time;
 uniform float wider;
 uniform vec2 entry; // closeness and optical travel
@@ -45,11 +45,19 @@ void main(){
  float z=dot(r,forward);
  vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
  vec2 aspect=vec2(optics.y/optics.x,1.);
- vec2 dx=(uv-gust.xy)*aspect;
- float age=max(0.,time-gust.z), rad=length(dx);
- float push=exp(-rad*rad*37.)*exp(-age*2.9)*gust.w;
- float ripple=sin((rad-age*.41)*42.)*exp(-abs(rad-age*.41)*13.)*exp(-age*1.9)*gust.w;
- uv+=(push*.092+ripple*.026)*normalize(dx+vec2(.0001))/aspect;
+ vec2 displacement=vec2(0.);
+ for(int j=0;j<8;j++){
+  vec4 g=gust[j];
+  float age=max(0.,time-g.z);
+  if(g.w>0.001 && age<2.8){
+   vec2 dx=(uv-g.xy)*aspect;
+   float rad=length(dx);
+   float push=exp(-rad*rad*37.)*exp(-age*3.2)*g.w;
+   float ripple=sin((rad-age*.41)*42.)*exp(-abs(rad-age*.41)*13.)*exp(-age*2.1)*g.w;
+   displacement+=(push*.092+ripple*.018)*dx/max(.001,rad)/aspect;
+  }
+ }
+ uv+=displacement/(1.+length(displacement)*4.);
  float facing=dot(n,normalize(eye-q));
  float day=max(0.,dot(n,normalize(vec3(-.72,.82,.39))));
  float front=smoothstep(-.06,.08,facing);
@@ -125,7 +133,7 @@ function gpu(canvas,gl,base){
  gl.useProgram(prog);
  const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
  slots.forEach(i=>gl.enableVertexAttribArray(i));
- const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ const u=Object.fromEntries(['eye','up','right','forward','optics','gust[0]','time','wider','entry','flow'].map(k=>[k,gl.getUniformLocation(prog,k)]));
  const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer();let prior;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
  gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function draw(buffer,count){
@@ -137,7 +145,7 @@ function gpu(canvas,gl,base){
   gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
   for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
   gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
-  gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
+  gl.uniform4fv(u['gust[0]'],brush.samples);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
   gl.uniform4f(u.flow,c.flow.phase,c.flow.shutter,c.flow.energy,c.stretch);
   draw(env,base.length/stride);
   if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
@@ -200,13 +208,17 @@ function software(canvas,ctx,base){
     if(depth<.1)continue;
     let u=(X*c.right[0]+Y*c.right[1]+Z*c.right[2])*c.fx/depth,v=(X*c.up[0]+Y*c.up[1]+Z*c.up[2])*c.fy/depth+c.center;
     if(Math.abs(u)>1.2||Math.abs(v)>1.2)continue;
-    if(brush.strength>.001&&t-brush.t<3){
-     const dx=(u-brush.x)*aspect,dy=v-brush.y,d=Math.hypot(dx,dy),age=Math.max(0,t-brush.t);
+    let du=0,dv=0;
+    for(let j=0;j<32;j+=4){
+     const g=brush.samples,age=Math.max(0,t-g[j+2]),strength=g[j+3];
+     if(strength<.001||age>=2.8)continue;
+     const dx=(u-g[j])*aspect,dy=v-g[j+1],d=Math.hypot(dx,dy);
      if(d>.001&&d<1.5){
-      const push=(Math.exp(-d*d*37-age*2.9)*.092+Math.sin((d-age*.41)*42)*Math.exp(-Math.abs(d-age*.41)*13-age*1.9)*.026)*brush.strength;
-      u+=dx/d/aspect*push;v+=dy/d*push;
+      const push=(Math.exp(-d*d*37-age*3.2)*.092+Math.sin((d-age*.41)*42)*Math.exp(-Math.abs(d-age*.41)*13-age*2.1)*.018)*strength;
+      du+=dx/d/aspect*push;dv+=dy/d*push;
      }
     }
+    const damp=1+Math.hypot(du,dv)*4;u+=du/damp;v+=dv/damp;
     const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(veil?Math.max(0,1-c.outward/.79)*(.09+.83*Math.max(c.flow.energy,c.dive*.64))*drift.fade*Math.min(1,Math.max(0,(depth-.15)/.4)):space?mask*(.68+.36*c.outward):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
     if(alpha<.04)continue;
     const red=data[i+3]*255,green=data[i+4]*255,blue=data[i+5]*255;
