@@ -1,0 +1,265 @@
+import {silkGLSL,displaceInto} from './field.mjs?v=silk1';
+import {warpSample,warpGLSL,bandSlot,stretchNear} from '../nemix-planet/warp.mjs?v=stretch8';
+const stride=9;
+const vertex=`
+attribute vec3 p;
+attribute vec3 ink;
+attribute vec3 attr; // size, opacity, material
+uniform vec3 eye;
+uniform vec3 right;
+uniform vec3 up;
+uniform vec3 forward;
+uniform vec4 optics; // fov x/y, vertical composition, pixel ratio
+uniform float time;
+uniform float wider;
+uniform vec2 entry; // closeness and optical travel
+#define AIR_STRETCH 0.28
+uniform vec4 flow; // travel phase, shutter phase, energy, geometric stretch
+varying vec4 col;
+varying vec3 streak;
+${warpGLSL}
+${silkGLSL}
+void main(){
+ float layer=attr.z;
+ bool veil=layer>5.5;
+ bool space=layer>3.5&&!veil;
+ vec3 n=normalize(p);
+ float air=(layer>.5 && layer<1.5)?1.:0.;
+ float world=layer<.5?1.:0.;
+ float a=sin(dot(p,vec3(3.2,3.8,2.1))-time*(air>0.?1.55:2.08));
+ float b=cos(dot(p,vec3(7.1,-3.3,4.2))+time*1.52);
+ float c=sin(dot(p,vec3(-4.8,7.2,4.1))-time*.74);
+ float s=air*.125+world*.041+(1.-air-world)*.033;
+ vec3 q=p+(n*(a*.67+b*.33)+vec3(b*.59,c*.42,a*.43))*s;
+ q+=air*cross(vec3(0.,1.,0.),n)*sin(time*.62+p.y*2.7)*.14;
+ if(space){
+  vec3 swell=vec3(sin(dot(p,vec3(.31,.22,.11))-time*.53),cos(dot(p,vec3(-.25,.17,.21))-time*.71),sin(p.x*.12+p.y*.23-time*.43));
+  q=p+swell*(layer<4.5?.71:.29)+(q-p)*.33;
+  if(layer<4.5)q+=vec3(c*.22,a*.32,b*.181)*sin(time*.36+dot(p,vec3(.11,.35,.19)));
+ }
+ float wrap=0.;
+ if(veil){
+  vec4 sampleNow=transport(p,layer,flow.x,time);
+  q=sampleNow.xyz;wrap=sampleNow.w;
+ }
+ float material=veil||space||air>0.?1.:layer>2.5?.14:layer<.5?.62:.35;
+ if(silkCount>0)q=silkDisplace(q,material);
+ vec3 r=q-eye;
+ if(veil||air>0.)r=nearStretch(r,forward,flow.w*(veil?1.:AIR_STRETCH));
+ float z=dot(r,forward);
+ vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
+ vec2 aspect=vec2(optics.y/optics.x,1.);
+ float facing=dot(n,normalize(eye-q));
+ float day=max(0.,dot(n,normalize(vec3(-.72,.82,.39))));
+ float front=smoothstep(-.06,.08,facing);
+ float edge=pow(1.-clamp(facing,0.,1.),2.);
+ float visibility=mix(front, mix(smoothstep(-.23,-.03,facing),1.,smoothstep(.76,1.,edge)*.45),air);
+ if(layer>2.5)visibility=front;
+ if(space){
+  // The planet occludes the farther medium; travel past it and the same
+  // field wraps around the visible horizon rather than staying at the edges.
+  vec3 ray=normalize(r);
+  float near=-dot(eye,ray);
+  vec3 aim=eye+ray*near;
+  visibility=(near>0. && near<length(r))?smoothstep(8.7,10.05,dot(aim,aim)):1.;
+ }
+ float drift=.80+.20*sin(dot(p,vec3(9.,6.,13.))-time*(air>0.?2.1:2.9));
+ float intensity=attr.y*drift*visibility;
+ if(layer<.5)intensity*=mix(.57,1.08,day)*mix(1.,1.24,wider);
+ if(air>0.)intensity*=mix(.84,1.58,edge)*mix(.83,1.15,wider);
+ float size=clamp(7.8/max(1.,z),.88+(.29*wider)*(air+world),2.65);
+ if(layer>2.5)size=max(size,1.1);
+ if(veil){
+  size=clamp(4.5/max(.3,z),1.,3.2);
+  float gate=1.-smoothstep(.12,.79,wider);
+  float life=smoothstep(0.,.15,wrap)*(1.-smoothstep(.83,1.,wrap));
+  intensity=attr.y*drift*mix(.09,.92,max(flow.z,entry.x*.64))*gate*life*smoothstep(.15,.55,z);
+  if(layer<7.)size*=.76;
+ }
+ if(space){
+  size=(layer<4.5?1.26:1.04)*clamp(28./max(4.,z),.72,1.32);
+  intensity*=mix(.68,1.04,wider);
+ }
+ if(z<.15||intensity<.004){intensity=0.;uv=vec2(-2.);}
+ vec2 axis=vec2(1.,0.);
+ float tail=0.;
+ if(veil&&flow.z>.045&&intensity>.02){
+  vec4 old=transport(p,layer,flow.y,time-.047);
+  vec3 oldRay=old.xyz-eye;
+  float oldZ=dot(oldRay,forward);
+  if(abs(old.w-wrap)<.54&&oldZ>.13){
+   vec2 prev=vec2(dot(oldRay,right)*optics.x,dot(oldRay,up)*optics.y)/oldZ+vec2(0.,optics.z);
+   vec2 delta=(uv-prev)*aspect;
+   axis=normalize(delta+vec2(.0001));
+   float lane=floor(layer-6.);
+   float gain=lane<.5?11.:lane<1.5?18.:30.;
+   tail=clamp(length(delta)*gain*flow.z,0.,lane<.5?.92:lane<1.5?3.5:8.5);
+  }
+ }
+ streak=vec3(axis,tail);
+ col=vec4(ink*mix(.72,1.10,day+attr.z*.12),intensity);
+ gl_PointSize=min(27.,attr.x*size*optics.w*(1.+tail));
+ gl_Position=vec4(uv,0.,1.);
+}`;
+const fragment=`
+precision mediump float;
+varying vec4 col;
+varying vec3 streak;
+void main(){
+ vec2 d=(gl_PointCoord-.5)*2.;
+ float along=dot(d,streak.xy),across=dot(d,vec2(-streak.y,streak.x));
+ float r=length(vec2(along,across*(1.+streak.z)));
+ float a=1.-smoothstep(.19,1.,r);
+ gl_FragColor=vec4(col.rgb,col.a*a/(1.+streak.z*.134));
+}`;
+function gpu(canvas,gl,base){
+ const shader=(type,source)=>{
+  const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+  return s;
+ };
+ const prog=gl.createProgram();
+ gl.attachShader(prog,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(prog);
+ if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+ gl.useProgram(prog);
+ const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
+ slots.forEach(i=>gl.enableVertexAttribArray(i));
+ const u=Object.fromEntries(['eye','up','right','forward','optics','time','wider','entry','flow','silkCount','silkCenters[0]','silkForces[0]','silkWaves[0]'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer();let prior;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
+ gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ function draw(buffer,count){
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  slots.forEach((s,i)=>gl.vertexAttribPointer(s,3,gl.FLOAT,false,stride*4,i*12));
+  gl.drawArrays(gl.POINTS,0,count);
+ }
+ return {mode:'webgl',draw(c,t,brush,pts,ratio,settled){
+  gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
+  for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
+  gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
+  gl.uniform1i(u.silkCount,brush.count);
+  if(brush.count){
+   gl.uniform4fv(u['silkCenters[0]'],brush.centers);gl.uniform4fv(u['silkForces[0]'],brush.forces);gl.uniform2fv(u['silkWaves[0]'],brush.waves);
+  }
+  gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
+  gl.uniform4f(u.flow,c.flow.phase,c.flow.shutter,c.flow.energy,c.stretch);
+  draw(env,base.length/stride);
+  if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
+  draw(city,settled.length/stride);
+  gl.bindBuffer(gl.ARRAY_BUFFER,dynamic);gl.bufferData(gl.ARRAY_BUFFER,pts,gl.DYNAMIC_DRAW);
+  draw(dynamic,pts.length/stride);
+ }};
+}
+function software(canvas,ctx,base){
+ let image;const bent=[0,0,0];
+ function draw(c,t,brush,pts,pixelRatio,settled){
+  const w=canvas.width,h=canvas.height;
+  if(!image||image.width!==w||image.height!==h)image=ctx.createImageData(w,h);
+  const bytes=image.data;bytes.fill(0);
+  function put(x,y,r,g,b,a){
+   if(x<0||x>=w||y<0||y>=h||a<12)return;
+   const o=(y*w+x)*4,v=bytes[o+3],den=a+v;
+   if(v){
+    bytes[o]=Math.min(255,(bytes[o]*v+r*a)/den);
+    bytes[o+1]=Math.min(255,(bytes[o+1]*v+g*a)/den);
+    bytes[o+2]=Math.min(255,(bytes[o+2]*v+b*a)/den);
+   }else{bytes[o]=r;bytes[o+1]=g;bytes[o+2]=b;}
+   bytes[o+3]=Math.min(255,den);
+  }
+  function batch(data){
+   for(let i=0;i<data.length;i+=stride){
+    const l=data[i+8],air=l===1,veil=l>=6,space=l>=4&&!veil,scale=air?.112:l===0?.04:.035;
+    let x=data[i],y=data[i+1],z=data[i+2];
+    const a=Math.sin(x*3.2+y*3.8+z*2.1-t*(air?1.55:2.08)),b=Math.cos(x*7.1-y*3.3+z*4.2+t*1.52),cc=Math.sin(-x*4.8+y*7.2+z*4.1-t*.74);
+    const r=Math.hypot(x,y,z),ox=x,oz=z;
+    const wave=(a*.67+b*.33)*scale/r;
+    x+=x*wave+b*.59*scale+(air?oz/r*Math.sin(t*.62+y*2.7)*.14:0);
+    y+=y*wave+cc*.42*scale;
+    z+=z*wave+a*.43*scale-(air?ox/r*Math.sin(t*.62+y*2.7)*.14:0);
+    if(space){
+     const x0=data[i],y0=data[i+1],z0=data[i+2],wind=l===4?.71:.29;
+     x=x0+Math.sin(x0*.31+y0*.22+z0*.11-t*.53)*wind;
+     y=y0+Math.cos(-x0*.25+y0*.17+z0*.21-t*.71)*wind;
+     z=z0+Math.sin(x0*.12+y0*.23-t*.43)*wind;
+    }
+    let drift;
+    if(veil){
+     drift=warpSample(data[i],data[i+1],data[i+2],l,c.flow.phase,t);
+     [x,y,z]=drift.p;
+    }
+    if(space&&l===4){
+     const ribbon=Math.sin(t*.36+data[i]*.11+data[i+1]*.35+data[i+2]*.19);
+     x+=cc*.22*ribbon;y+=a*.32*ribbon;z+=b*.181*ribbon;
+    }
+    if(brush.count){
+     displaceInto(bent,x,y,z,brush,veil||space||air?1:l>2.5?.14:l===0?.62:.35);
+     x=bent[0];y=bent[1];z=bent[2];
+    }
+    let X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2];
+    if((veil||air)&&c.stretch>.004)[X,Y,Z]=stretchNear([X,Y,Z],c.forward,c.stretch,veil?1:.28);
+    const facing=-(x*X+y*Y+z*Z)/(r*Math.hypot(X,Y,Z));
+    if(!space&&!veil&&facing<(air?-.25:-.03))continue;
+    let mask=1;
+    if(space){
+     const distance=Math.hypot(X,Y,Z),near=-(X*c.eye[0]+Y*c.eye[1]+Z*c.eye[2])/distance;
+     if(near>0&&near<distance){
+      const size=c.eye[0]**2+c.eye[1]**2+c.eye[2]**2-near*near;
+      mask=Math.min(1,Math.max(0,(size-8.7)/1.35));
+      if(mask<=0)continue;
+     }
+    }
+    const depth=X*c.forward[0]+Y*c.forward[1]+Z*c.forward[2];
+    if(depth<.1)continue;
+    let u=(X*c.right[0]+Y*c.right[1]+Z*c.right[2])*c.fx/depth,v=(X*c.up[0]+Y*c.up[1]+Z*c.up[2])*c.fy/depth+c.center;
+    if(Math.abs(u)>1.2||Math.abs(v)>1.2)continue;
+    const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(veil?Math.max(0,1-c.outward/.79)*(.09+.83*Math.max(c.flow.energy,c.dive*.64))*drift.fade*Math.min(1,Math.max(0,(depth-.15)/.4)):space?mask*(.68+.36*c.outward):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
+    if(alpha<.04)continue;
+    const red=data[i+3]*255,green=data[i+4]*255,blue=data[i+5]*255;
+    const size=data[i+6]*(veil?Math.max(1,Math.min(3.2,4.5/Math.max(.3,depth)))*(l<7?.76:1):space?(l===4?1.26:1.04)*Math.max(.72,Math.min(1.32,28/Math.max(4,depth))):Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth)))*pixelRatio*.80;
+    const sx=(u*.5+.5)*w,sy=(.5-v*.5)*h;
+    const left=Math.round(sx),top=Math.round(sy),amount=alpha*Math.min(255,153+54*size);
+    put(left,top,red,green,blue,amount);
+    if(veil&&c.flow.energy>.06){
+     const old=warpSample(data[i],data[i+1],data[i+2],l,c.flow.shutter,t-.047);
+     const [a,b,z]=brush.count?displaceInto(bent,...old.p,brush):old.p;const [rx,ry,rz]=stretchNear([a-c.eye[0],b-c.eye[1],z-c.eye[2]],c.forward,c.stretch);
+     const zz=rx*c.forward[0]+ry*c.forward[1]+rz*c.forward[2];
+     if(Math.abs(old.u-drift.u)<.54&&zz>.13){
+      const U=(rx*c.right[0]+ry*c.right[1]+rz*c.right[2])*c.fx/zz;
+      const V=(rx*c.up[0]+ry*c.up[1]+rz*c.up[2])*c.fy/zz+c.center;
+      const dx=(u-U)*w*.5,dy=(V-v)*h*.5,lane=bandSlot(l);
+      const n=Math.hypot(dx,dy),length=Math.min([2,10,19][lane],Math.floor(n*c.flow.energy));
+      if(n>.01)for(let step=1;step<=length;step++){
+       const glow=amount*.79*(1-step/(length+1));
+       put(Math.round(sx-dx/n*step),Math.round(sy-dy/n*step),red,green,blue,glow);
+      }
+     }
+    }
+    if(size>1.22){
+     const shade=amount*Math.min(.61,(size-1)*.52);
+     put(left+1,top,red,green,blue,shade);put(left,top+1,red,green,blue,shade);
+     put(left-1,top,red,green,blue,shade);put(left,top-1,red,green,blue,shade);
+    }
+   }
+  }
+  batch(base);batch(settled);batch(pts);
+  ctx.putImageData(image,0,0);
+
+ }
+ return {mode:'canvas',draw};
+}
+export function renderer(canvas,base,smallBase,force,onFallback){
+ let gl=null;
+ if(!force){
+  try{
+   gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:false,alpha:true,depth:false,stencil:false,powerPreference:'low-power'});
+   if(gl){
+    const r=gpu(canvas,gl,base);
+    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();onFallback();},{once:true});
+    return {...r,canvas};
+   }
+  }catch(e){console.warn('Nemix switched to software projection:',e.message);}
+ }
+ if(gl){const next=canvas.cloneNode();canvas.replaceWith(next);canvas=next;}
+ const ctx=canvas.getContext('2d',{alpha:true});
+ if(!ctx)throw Error('No graphics context is available');
+ return {...software(canvas,ctx,smallBase),canvas};
+}
