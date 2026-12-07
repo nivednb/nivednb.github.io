@@ -3,7 +3,7 @@ import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
 import {landscape,interspace,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=stretch8';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=stretch8';
+import {renderer} from './renderer.mjs?v=silk9';
 
 const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
@@ -51,7 +51,7 @@ receiveBlueprints((bytes)=>{
  scene.dataset.blueprintState='fallback';
  readout.textContent='Using the local building outlines.';
 }).finally(()=>{ready=true;preload.hidden=true;});
-const brush={x:2,y:2,t:-99,strength:0};
+const brush={x:2,y:2,t:-99,strength:0,samples:new Float32Array(32),head:0,lastSample:-99};
 let frame=0,chapter=-1,rendererState,settledBefore,extensionBefore,cityWithPetals;
 try{boot(params.get('renderer')==='canvas');}
 catch(e){fallback.hidden=false;readout.textContent='The particle view could not start.';throw e;}
@@ -125,6 +125,8 @@ function stir(x,y,strength=1){
  brush.x=(x-b.x)/cssSize.w*2-1;
  brush.y=1-(y-b.y)/cssSize.h*2;
  brush.t=time;brush.strength=strength;
+ if(time-brush.lastSample>=.055){brush.head=(brush.head+1)%8;brush.lastSample=time;}
+ brush.samples.set([brush.x,brush.y,time,strength],brush.head*4);
  scene.dataset.brushed=String(++eyeFrame);
 }
 scene.addEventListener('pointermove',ev=>{
@@ -161,7 +163,7 @@ function currentPair(ev){
 }
 function claim(ev){
  if(ev.touches.length<2)return false;
- fingerLock=true;one=null;brush.strength=0;brush.t=-99;
+ fingerLock=true;one=null;brush.strength=0;brush.t=-99;brush.samples.fill(0);brush.lastSample=-99;
  if(ev.cancelable)ev.preventDefault();
  if(!navigatorModel.active||!currentPair(ev)){
   pairIds=[ev.touches[0].identifier,ev.touches[1].identifier];
