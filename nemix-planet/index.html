@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#080914">
 <meta name="description" content="Nemix, a living particle world by Nived NB. Follow a swarm from its first orbit to a living civilization.">
 <title>Nemix · A living world by Nived NB</title>
-<link rel="stylesheet" href="/nemix-planet/world.css?v=life3">
-<script type="module" src="/nemix-planet/main.mjs?v=life3"></script>
+<link rel="stylesheet" href="/nemix-planet/world.css?v=cosmos1">
+<script type="module" src="/nemix-planet/main.mjs?v=cosmos1"></script>
 </head>
 <body>
 <main id="journey">
@@ -24,6 +24,11 @@
   <nav class="exits" aria-label="Explore the settlements">
     <a id="mind" class="gate mind" href="/living-mind-tour-preview/" hidden><span>Living Mind</span><small>Observatory</small><span class="arrow" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 10L10 2m-6 0h6v6" stroke="currentColor" fill="none"/></svg></span></a>
     <a id="pod" class="gate pod" href="/MyPod/" hidden><span>MyPod</span><small>Listening workshop</small><span class="arrow" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 10L10 2m-6 0h6v6" stroke="currentColor" fill="none"/></svg></span></a>
+  </nav>
+  <button type="button" class="home-beacon" id="home-beacon" aria-label="Travel to the Nemix star system" hidden>Nemix system</button>
+  <nav id="world-nav" class="world-nav" aria-label="Explore the worlds" hidden></nav>
+  <nav id="scale-nav" class="scale-nav" aria-label="Journey scale" hidden>
+   <button type="button" data-scale="home">Nemix</button><button type="button" data-scale="system">System</button><button type="button" data-scale="galaxy">Galaxy</button>
   </nav>
   <footer class="rail">
    <div class="cue"><span class="motion-label">SCROLL TO FOLLOW THE SWARM</span><span aria-hidden="true">↓</span></div>

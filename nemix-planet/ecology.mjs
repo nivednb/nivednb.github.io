@@ -91,6 +91,7 @@ export function ecology(){
    if(!life){life=habitat(animals,roam,t);last=t;}
    let elapsed=Math.min(.35,Math.max(0,t-last));last=t;
    while(elapsed>1e-6){const dt=Math.min(.033,elapsed);elapsed-=dt;life.step(dt,t-elapsed,interaction?.camera,interaction?.brush);}
+   if(quality==='hidden')return new Float32Array(0);
    const per=quality==='full'?2250:quality==='mobile'?1280:680;
    const schoolCount=24;
    const schoolPoints=quality==='full'?180:quality==='mobile'?95:65;
