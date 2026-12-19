@@ -1,5 +1,7 @@
 import {warpSample,warpGLSL,bandSlot,stretchNear} from './warp.mjs?v=stretch8';
+import {acousticDisplacement,silentField} from './listening.mjs?v=ecology1';
 const stride=9;
+const silence=silentField();
 const vertex=`
 attribute vec3 p;
 attribute vec3 ink;
@@ -15,9 +17,24 @@ uniform float wider;
 uniform vec2 entry; // closeness and optical travel
 #define AIR_STRETCH 0.28
 uniform vec4 flow; // travel phase, shutter phase, energy, geometric stretch
+uniform float soundEnergy;
+uniform vec4 soundWave[16];
 varying vec4 col;
 varying vec3 streak;
 ${warpGLSL}
+float waveValue(int i){
+ int block=i/4; int lane=i-block*4;
+ vec4 v=soundWave[block];
+ if(lane==0)return v.x;
+ if(lane==1)return v.y;
+ if(lane==2)return v.z;
+ return v.w;
+}
+float sampleWave(float u){
+ float f=clamp(u,0.,1.)*63.;
+ int i=int(f);
+ return mix(waveValue(i),waveValue(i<63?i+1:63),fract(f));
+}
 void main(){
  float layer=attr.z;
  bool veil=layer>5.5;
@@ -25,10 +42,12 @@ void main(){
  vec3 n=normalize(p);
  float air=(layer>.5 && layer<1.5)?1.:0.;
  float world=layer<.5?1.:0.;
+ float aurora=layer>1.1&&layer<1.5?1.:0.;
  float a=sin(dot(p,vec3(3.2,3.8,2.1))-time*(air>0.?1.55:2.08));
  float b=cos(dot(p,vec3(7.1,-3.3,4.2))+time*1.52);
  float c=sin(dot(p,vec3(-4.8,7.2,4.1))-time*.74);
- float s=air*.125+world*.041+(1.-air-world)*.033;
+ float fauna=(layer>2.5&&layer<3.5)?1.:0.;
+ float s=air*(.125-aurora*.075)+world*.041+(1.-air-world-fauna)*.033+fauna*.006;
  vec3 q=p+(n*(a*.67+b*.33)+vec3(b*.59,c*.42,a*.43))*s;
  q+=air*cross(vec3(0.,1.,0.),n)*sin(time*.62+p.y*2.7)*.14;
  if(space){
@@ -39,6 +58,11 @@ void main(){
  if(veil){
   vec4 sampleNow=transport(p,layer,flow.x,time);
   q=sampleNow.xyz;wrap=sampleNow.w;
+ }
+ if(soundEnergy>.001&&layer<3.5){
+  float e=soundEnergy*(air*.37+world*.035+fauna*.055+(1.-air-world-fauna)*.009);
+  vec3 d1=vec3(.63,.21,.74),d2=vec3(-.48,.84,.25);
+  q+=e*(d1*sampleWave(.5+dot(p,d1)/10.)+d2*sampleWave(.5+dot(p,d2)/10.));
  }
  vec3 r=q-eye;
  if(veil||air>0.)r=nearStretch(r,forward,flow.w*(veil?1.:AIR_STRETCH));
@@ -70,6 +94,7 @@ void main(){
  if(air>0.)intensity*=mix(.84,1.58,edge)*mix(.83,1.15,wider);
  float size=clamp(7.8/max(1.,z),.88+(.29*wider)*(air+world),2.65);
  if(layer>2.5)size=max(size,1.1);
+ size*=1.+aurora*.24;
  if(veil){
   size=clamp(4.5/max(.3,z),1.,3.2);
   float gate=1.-smoothstep(.12,.79,wider);
@@ -125,7 +150,7 @@ function gpu(canvas,gl,base){
  gl.useProgram(prog);
  const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
  slots.forEach(i=>gl.enableVertexAttribArray(i));
- const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow','soundEnergy','soundWave[0]'].map(k=>[k,gl.getUniformLocation(prog,k)]));
  const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer();let prior;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
  gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function draw(buffer,count){
@@ -133,12 +158,13 @@ function gpu(canvas,gl,base){
   slots.forEach((s,i)=>gl.vertexAttribPointer(s,3,gl.FLOAT,false,stride*4,i*12));
   gl.drawArrays(gl.POINTS,0,count);
  }
- return {mode:'webgl',draw(c,t,brush,pts,ratio,settled){
+ return {mode:'webgl',draw(c,t,brush,pts,ratio,settled,audio=silence){
   gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
   for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
   gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
   gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
   gl.uniform4f(u.flow,c.flow.phase,c.flow.shutter,c.flow.energy,c.stretch);
+  gl.uniform1f(u.soundEnergy,audio.energy);gl.uniform4fv(u["soundWave[0]"],audio.wave);
   draw(env,base.length/stride);
   if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
   draw(city,settled.length/stride);
@@ -148,7 +174,8 @@ function gpu(canvas,gl,base){
 }
 function software(canvas,ctx,base){
  let image;
- function draw(c,t,brush,pts,pixelRatio,settled){
+ function draw(c,t,brush,pts,pixelRatio,settled,audio=silence){
+  const acoustic=[0,0,0];
   const w=canvas.width,h=canvas.height,aspect=c.fy/c.fx;
   if(!image||image.width!==w||image.height!==h)image=ctx.createImageData(w,h);
   const bytes=image.data;bytes.fill(0);
@@ -164,7 +191,7 @@ function software(canvas,ctx,base){
   }
   function batch(data){
    for(let i=0;i<data.length;i+=stride){
-    const l=data[i+8],air=l===1,veil=l>=6,space=l>=4&&!veil,scale=air?.112:l===0?.04:.035;
+    const l=data[i+8],air=l>=1&&l<1.5,aurora=l===1.25,veil=l>=6,space=l>=4&&!veil,scale=air?(aurora?.05:.112):l===0?.04:l===3?.006:.035;
     let x=data[i],y=data[i+1],z=data[i+2];
     const a=Math.sin(x*3.2+y*3.8+z*2.1-t*(air?1.55:2.08)),b=Math.cos(x*7.1-y*3.3+z*4.2+t*1.52),cc=Math.sin(-x*4.8+y*7.2+z*4.1-t*.74);
     const r=Math.hypot(x,y,z),ox=x,oz=z;
@@ -182,6 +209,10 @@ function software(canvas,ctx,base){
     if(veil){
      drift=warpSample(data[i],data[i+1],data[i+2],l,c.flow.phase,t);
      [x,y,z]=drift.p;
+    }
+    if(audio.energy>.001&&l<4){
+     acousticDisplacement(audio,data[i],data[i+1],data[i+2],l,acoustic);
+     x+=acoustic[0];y+=acoustic[1];z+=acoustic[2];
     }
     let X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2];
     if((veil||air)&&c.stretch>.004)[X,Y,Z]=stretchNear([X,Y,Z],c.forward,c.stretch,veil?1:.28);
@@ -210,7 +241,7 @@ function software(canvas,ctx,base){
     const alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(veil?Math.max(0,1-c.outward/.79)*(.09+.83*Math.max(c.flow.energy,c.dive*.64))*drift.fade*Math.min(1,Math.max(0,(depth-.15)/.4)):space?mask*(.68+.36*c.outward):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
     if(alpha<.04)continue;
     const red=data[i+3]*255,green=data[i+4]*255,blue=data[i+5]*255;
-    const size=data[i+6]*(veil?Math.max(1,Math.min(3.2,4.5/Math.max(.3,depth)))*(l<7?.76:1):space?(l===4?1.26:1.04)*Math.max(.72,Math.min(1.32,28/Math.max(4,depth))):Math.max(l===3?1.4:.81+.35*c.outward,Math.min(2.6,7.8/depth)))*pixelRatio*.80;
+    const size=data[i+6]*(veil?Math.max(1,Math.min(3.2,4.5/Math.max(.3,depth)))*(l<7?.76:1):space?(l===4?1.26:1.04)*Math.max(.72,Math.min(1.32,28/Math.max(4,depth))):Math.max(l===3?1.4:aurora?1.55:.81+.35*c.outward,Math.min(2.6,7.8/depth)))*pixelRatio*.80;
     const sx=(u*.5+.5)*w,sy=(.5-v*.5)*h;
     const left=Math.round(sx),top=Math.round(sy),amount=alpha*Math.min(255,153+54*size);
     put(left,top,red,green,blue,amount);

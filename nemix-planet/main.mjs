@@ -3,7 +3,9 @@ import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
 import {landscape,interspace,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=stretch8';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=stretch8';
+import {renderer} from './renderer.mjs?v=ecology1';
+import {aurora,ecology,receiveFauna} from './ecology.mjs?v=ecology1';
+import {listening} from './listening.mjs?v=ecology1';
 
 const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
@@ -19,7 +21,24 @@ const petals=lotus();
 const join=(a,b)=>{const all=new Float32Array(a.length+b.length);all.set(a);all.set(b,a.length);return all;};
 const sky=interspace(small?3300:4700);
 const portableSky=interspace(small?1650:2250);
-const full=join(join(sky,spawnWarp(small?1320:2110)),landscape(small?16100:28700)),portable=join(join(portableSky,spawnWarp(small?690:910)),landscape(small?5900:7600));
+const auroraFull=aurora(small?3200:5800),auroraPortable=aurora(small?1300:1900);
+const full=join(join(join(sky,spawnWarp(small?1320:2110)),landscape(small?16100:28700)),auroraFull);
+const portable=join(join(join(portableSky,spawnWarp(small?690:910)),landscape(small?5900:7600)),auroraPortable);
+const wildlife=ecology();
+scene.dataset.faunaState='loading';
+receiveFauna().then(models=>{wildlife.setModels(models);scene.dataset.faunaState='ready';},()=>{scene.dataset.faunaState='unavailable';});
+const mic=el('mic'),micStatus=el('mic-status');
+const sound=listening({onStatus:(state,message)=>{
+ scene.dataset.microphone=state;
+ mic.setAttribute('aria-pressed',String(state==='active'));
+ mic.setAttribute('aria-label',state==='active'?'Stop listening to sound':'Listen to surrounding sound');
+ mic.querySelector('span').textContent=state==='active'?'Listening':state==='requesting'?'Waiting…':'Listen';
+ mic.title=message;micStatus.textContent=message;
+}});
+scene.dataset.microphone='off';
+mic.addEventListener('click',()=>sound.state==='active'||sound.state==='requesting'?sound.stop():sound.start());
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&sound.state!=='off')sound.stop();});
+window.addEventListener('pagehide',()=>sound.stop());
 let one=null,fingerLock=false,pairIds=null,chosen=null,selectionUntil=0,camera,painted=0,last=0,eyeFrame=0,time=0;
 let ready=false;
 const preload=el('preload');
@@ -128,10 +147,10 @@ function stir(x,y,strength=1){
  scene.dataset.brushed=String(++eyeFrame);
 }
 scene.addEventListener('pointermove',ev=>{
- if(ev.pointerType==='mouse'&&!ev.target.closest('a'))stir(ev.clientX,ev.clientY,.87);
+ if(ev.pointerType==='mouse'&&!ev.target.closest('a,button'))stir(ev.clientX,ev.clientY,.87);
 },{passive:true});
 scene.addEventListener('pointerdown',ev=>{
- if(ev.pointerType==='mouse'&&!ev.target.closest('a'))stir(ev.clientX,ev.clientY,1.42);
+ if(ev.pointerType==='mouse'&&!ev.target.closest('a,button'))stir(ev.clientX,ev.clientY,1.42);
 },{passive:true});
 function select(x,y){
  if(!camera)return;
@@ -151,7 +170,7 @@ function select(x,y){
  }
 }
 scene.addEventListener('click',ev=>{
- if(ev.target.closest('a')||ev.pointerType==='touch'||fingerLock)return;
+ if(ev.target.closest('a,button')||ev.pointerType==='touch'||fingerLock)return;
  select(ev.clientX,ev.clientY);
 });
 function currentPair(ev){
@@ -171,7 +190,7 @@ function claim(ev){
 }
 scene.addEventListener('touchstart',ev=>{
  if(claim(ev))return;
- if(ev.target.closest('a')||fingerLock)return;
+ if(ev.target.closest('a,button')||fingerLock)return;
  if(ev.touches.length===1){
   const t=ev.touches[0];one={x:t.clientX,y:t.clientY,time:performance.now(),drag:false};
   stir(t.clientX,t.clientY,1.40);
@@ -182,7 +201,7 @@ scene.addEventListener('touchmove',ev=>{
   navigatorModel.change(currentPair(ev),performance.now(),cssSize.w,cssSize.h);
   return;
  }
- if(ev.target.closest('a')||fingerLock)return;
+ if(ev.target.closest('a,button')||fingerLock)return;
  if(ev.touches.length===1){
   const t=ev.touches[0];
   if(one&&Math.hypot(t.clientX-one.x,t.clientY-one.y)>8)one.drag=true;
@@ -193,11 +212,11 @@ for(const event of ['touchend','touchcancel'])scene.addEventListener(event,ev=>{
  const now=performance.now();
  if(ev.touches.length<2&&navigatorModel.active){navigatorModel.end(now,reduced.matches||event==='touchcancel');pairIds=null;}
  if(ev.touches.length===0){
-  if(event==='touchend'&&one&&!one.drag&&!fingerLock&&now-one.time<330&&!ev.target.closest('a'))select(one.x,one.y);
+  if(event==='touchend'&&one&&!one.drag&&!fingerLock&&now-one.time<330&&!ev.target.closest('a,button'))select(one.x,one.y);
   one=null;fingerLock=false;
  }
 },{passive:true});
-scene.addEventListener('dblclick',e=>{if(!e.target.closest('a'))navigatorModel.reset();});
+scene.addEventListener('dblclick',e=>{if(!e.target.closest('a,button'))navigatorModel.reset();});
 function drawSelection(now){
  const marker=el('selection');
  if(!chosen||now>selectionUntil){marker.hidden=true;delete scene.dataset.selection;return;}
@@ -231,7 +250,10 @@ function render(now){
   cityWithPetals=new Float32Array(petals.length+settled.length+extension.length);
   cityWithPetals.set(petals);cityWithPetals.set(settled,petals.length);cityWithPetals.set(extension,petals.length+settled.length);settledBefore=settled;extensionBefore=extension;
  }
- rendererState.draw(camera,time,brush,ready?moving:join(moving,genesisProgress()),cssSize.ratio,cityWithPetals);
+ const audio=sound.tick(dt*.001);
+ const creatures=wildlife.draw(time,rendererState.mode==='canvas'?'portable':small?'mobile':'full');
+ const living=join(ready?moving:join(moving,genesisProgress()),creatures);
+ rendererState.draw(camera,time,brush,living,cssSize.ratio,cityWithPetals,reduced.matches?undefined:audio);
  labels(ready?raw:0);
  drawSelection(now);
  if(frame++%5===0){
@@ -244,6 +266,10 @@ function render(now){
   scene.dataset.authorized=simulation.world.visibleLimit;scene.dataset.reused=simulation.world.salvage.reused;
   scene.dataset.sitesSurveyed=simulation.remote.sites.length;
   scene.dataset.localMissions=simulation.remote.localMissions;
+  scene.dataset.faunaParticles=creatures.length/9;
+  scene.dataset.auroraParticles=(rendererState.mode==='webgl'?auroraFull:auroraPortable).length/9;
+  scene.dataset.soundEnergy=audio.energy.toFixed(3);
+  scene.dataset.soundPeak=audio.peak.toFixed(3);
   scene.dataset.skyParticles=rendererState.mode==='webgl'?sky.length/9:portableSky.length/9;
   scene.dataset.relays=simulation.remote.sites.filter(s=>s.stage===3).length;
   scene.dataset.relayTrips=simulation.remote.launched;
