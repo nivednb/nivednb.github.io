@@ -134,7 +134,7 @@ export function cosmos(quality='full'){
  const galaxy=galaxyPoints(full?42000:mobile?26000:19000);
  const shapes=worlds.map(a=>shell(a,Math.round((full?760:mobile?540:360)*(a.radius/3)**.5)));
  const sun=star(full?1800:mobile?1250:800),trailCount=full?600:mobile?400:250;
- const total=shapes.reduce((n,x)=>n+x.length,0)+sun.length+worlds.length*trailCount*9+6*16*9;
+ const total=shapes.reduce((n,x)=>n+x.length,0)+sun.length+worlds.length*trailCount*9;
  let buffer=new Float32Array(total),detail=new Map(),priorFocus=null;
  let current=systemCenters(0),lastT=-Infinity;
  function draw(t,focus=null){
@@ -160,15 +160,6 @@ export function cosmos(quality='full'){
     buffer[k++]=current.sun[0]+r*Math.cos(theta);buffer[k++]=current.sun[1]+r*Math.sin(theta)*Math.sin(a.incline);
     buffer[k++]=current.sun[2]+r*Math.sin(theta)*Math.cos(a.incline);
     buffer[k++]=.45;buffer[k++]=.59;buffer[k++]=.81;buffer[k++]=.62;buffer[k++]=.12+.09*rnd(j,521+i);buffer[k++]=12;
-   }
-  }
-  // Survey craft cross between the original planet and changing destinations.
-  // Position is computed from moving endpoints, no fixed screen-space paths.
-  for(let j=0;j<6;j++){
-   const a=current.planets[[0,2,3,4][j%4]],u=(t*(.052+j*.002)+j*.17)%1;
-   for(let h=0;h<16;h++){
-    const f=clamp(u-h*.008),p=mul(a.p,f);p[1]+=Math.sin(f*Math.PI)*(5+a.orbit*.11);
-    buffer[k++]=p[0];buffer[k++]=p[1];buffer[k++]=p[2];buffer[k++]=.39;buffer[k++]=1;buffer[k++]=.84;buffer[k++]=h===0?2.3:1.0;buffer[k++]=(1-h/17)*.86;buffer[k++]=13;
    }
   }
   return buffer;
