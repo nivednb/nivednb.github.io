@@ -102,11 +102,11 @@ export function lotus(){
   const t=rnd(i,6),side=(rnd(i,31)-.5)*Math.sin(t*Math.PI)*(.38+ring*.07);
   const r=.10+(.40+ring*.21)*t,y=.15+.36*t*t+.06*Math.cos(t*Math.PI)*ring;
   const col=[[1,.66,.85],[.78,.44,.93],[1,.68,.38]][ring];
-  point(out,surface(Math.cos(a)*r-Math.sin(a)*side,Math.sin(a)*r+Math.cos(a)*side,y),col,.78+rnd(i,17)*.7,.75,2);
+  point(out,surface(Math.cos(a)*r-Math.sin(a)*side,Math.sin(a)*r+Math.cos(a)*side,y),col,.78+rnd(i,17)*.7,.75,2.25);
  }
  for(let i=0;i<270;i++){
   const a=rnd(i,4)*TAU,r=Math.sqrt(rnd(i,13))*.21;
-  point(out,surface(Math.cos(a)*r,Math.sin(a)*r,.17+.08*rnd(i,2)),[1,.9,.65],1.2,.95,2);
+  point(out,surface(Math.cos(a)*r,Math.sin(a)*r,.17+.08*rnd(i,2)),[1,.9,.65],1.2,.95,2.25);
  }
  return new Float32Array(out);
 }

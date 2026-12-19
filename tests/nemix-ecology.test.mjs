@@ -12,7 +12,7 @@ test('real mesh samples give bounded persistent moving animals, with adaptive de
  const e=ecology();assert.equal(e.draw(0,'mobile').length,0);e.setModels(models);
  const first=e.draw(0,'mobile').slice();const next=e.draw(.4,'mobile').slice();
  assert.equal(first.length,next.length);assert.notDeepEqual(first,next);
- assert.equal(first.length/9,animalCount*1280+16*110);assert(e.draw(0,'portable').length<first.length);
+ assert.equal(first.length/9,animalCount*1280+24*95);assert(e.draw(0,'portable').length<first.length);
  const p=e.draw(2,'full');assert(p.length>first.length);
  for(let i=0;i<p.length;i+=9){assert.equal(p[i+8],3);assert(Math.hypot(p[i],p[i+1],p[i+2])>R-.06);assert(Number.isFinite(p[i]));}
 });
@@ -82,4 +82,30 @@ test('planet has a volumetric particle body with signed compression and expansio
  assert.deepEqual(acousticDisplacement(s,5,4,0,3,[0,0,0]),[0,0,0]);
  const before=planetPressure(s,1.2,2.5,.9);s.phase+=.25;assert.notEqual(before,planetPressure(s,1.2,2.5,.9));
  assert.deepEqual(acousticDisplacement(silentField(),2,3,1,0,[0,0,0]),[0,0,0]);
+});
+
+test('quiet microphone signal is visibly displaced, silence remains still',()=>{
+ const s=silentField(),pcm=Float32Array.from({length:2048},(_,i)=>.006*Math.sin(i/48000*Math.PI*2*280));
+ for(let i=0;i<30;i++)updateField(s,pcm,48000,1/30);
+ assert(s.rms>.003&&s.energy>.30);
+ let max=0;for(let i=0;i<100;i++){const a=i*.0628;max=Math.max(max,Math.hypot(...acousticDisplacement(s,Math.cos(a)*2.5,1.8,Math.sin(a)*2.5,0,[0,0,0])));}
+ assert(max>.3);
+});
+test('wildlife pursues, captures, recovers and stays bounded without camera motion',()=>{
+ const e=ecology();e.draw(0,'full');const h=e.life;
+ let chase=0,panic=0,minimum=24;
+ for(let i=1;i<=1800;i++){
+  h.step(1/30,i/30);const s=h.stats();chase=Math.max(chase,s.chasing);panic=Math.max(panic,s.panicked);minimum=Math.min(minimum,s.alive);
+  for(const a of [...h.large,...h.fish]){assert(a.p.every(Number.isFinite));assert(Math.hypot(...a.p)>R);assert(Math.hypot(...a.p)<17);}
+ }
+ assert(chase>0&&panic>0&&minimum<24&&h.stats().caught>0&&h.stats().alive>=21);
+});
+test('pointer causes actual fish velocity and position changes, not a render distortion',async()=>{
+ const {lens,cameraPoint}=await import('../nemix-planet/space.mjs');
+ const a=ecology(),b=ecology();a.draw(0,'full');b.draw(0,'full');
+ const c=lens(1,1.3,{}),f=a.life.fish.find(f=>{const [u,v,z]=cameraPoint(f.p,c);return z>.2&&Math.abs(u)<.8&&Math.abs(v)<.8;});
+ assert(f);const [x,y]=cameraPoint(f.p,c),brush={x,y,t:0,strength:1.4};
+ for(let i=1;i<=30;i++){const t=i/30;a.life.step(1/30,t,c,brush);b.life.step(1/30,t);}
+ assert(a.life.stats().disturbances>0);
+ const other=b.life.fish[f.i];assert(Math.hypot(...f.p.map((v,i)=>v-other.p[i]))>.1);
 });

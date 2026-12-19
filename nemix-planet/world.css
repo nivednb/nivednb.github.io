@@ -17,3 +17,6 @@
 .listen:focus-visible{outline:2px solid #fff;outline-offset:3px}
 @media(max-width:600px){.mast-right{gap:7px}.listen{padding:0 8px;gap:4px;font-size:9px}.listen svg{width:13px;height:13px}.mast .mark{letter-spacing:.18em}}
 @media(max-width:340px){.mast-right #author{display:none}}
+
+.mic-level{display:none;width:4px;height:13px;border-radius:4px;background:linear-gradient(to top,#9df9da var(--level,0%),#9df9da24 0);box-shadow:0 0 7px #5fe0c23a}
+.listen[aria-pressed=true] .mic-level{display:block}

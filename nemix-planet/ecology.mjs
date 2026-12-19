@@ -1,3 +1,4 @@
+import {habitat} from './swarm.mjs?v=life3';
 import {R,TAU,clamp,smooth,mix,rnd,point,unit,cross,sub,dot} from './space.mjs?v=stretch8';
 
 export const FAUNA_COUNT=3, SAMPLES=3600;
@@ -59,8 +60,8 @@ export function roam(a,t){
  return v;
 }
 export function animalCenters(t){return animals.map(a=>roam(a,t));}
-function basis(a,t){
- const p=roam(a,t),f=unit(sub(roam(a,t+.025),roam(a,t-.025)));
+function basis(agent){
+ const {p,f}=agent;
  let u=[0,1,0];if(Math.abs(dot(u,f))>.93)u=[0,0,1];
  const r=unit(cross(u,f)),v=cross(f,r);
  return {p,f,r,v};
@@ -81,20 +82,24 @@ function fishPoint(i){
 }
 const smallFish=Array.from({length:180},(_,i)=>fishPoint(i));
 export function ecology(){
- let shapes=null,buffer=new Float32Array(0);
+ let shapes=null,buffer=new Float32Array(0),life=null,last=null;
  return {
   setModels(b){shapes=b},
   get ready(){return !!shapes},
-  draw(t,quality,quiet=false){
+  get life(){return life},
+  draw(t,quality,interaction=null){
+   if(!life){life=habitat(animals,roam,t);last=t;}
+   let elapsed=Math.min(.35,Math.max(0,t-last));last=t;
+   while(elapsed>1e-6){const dt=Math.min(.033,elapsed);elapsed-=dt;life.step(dt,t-elapsed,interaction?.camera,interaction?.brush);}
    const per=quality==='full'?2250:quality==='mobile'?1280:680;
-   const schoolCount=quality==='full'?24:quality==='mobile'?16:12;
-   const schoolPoints=quality==='full'?180:quality==='mobile'?110:75;
+   const schoolCount=24;
+   const schoolPoints=quality==='full'?180:quality==='mobile'?95:65;
    const total=shapes?animals.length*per+schoolCount*schoolPoints:0;
    if(buffer.length!==total*9)buffer=new Float32Array(total*9);
    if(!shapes)return buffer;
    let k=0;
-   for(const a of animals){
-    const {p,f,r,v}=basis(a,t),src=shapes[a.model],shark=a.kind==='shark';
+   for(const agent of life.large){
+    const a=agent.a,{p,f,r,v}=basis(agent),src=shapes[a.model],shark=a.kind==='shark';
     for(let i=0;i<per;i++){
      const j=i*4, weight=src[j+3];
      let x=src[j],y=src[j+1],z=src[j+2];
@@ -102,8 +107,8 @@ export function ecology(){
       // Lateral body wave progressively strengthens toward the tail. Fins
       // retain their actual geometry, and the head remains stable.
       const rear=clamp((.55-z)/1.50);
-      x+=.24*rear**2*Math.sin(z*5.2-t*4.8+a.phase);
-      y+=.033*rear*Math.sin(z*5.2-t*4.8+a.phase+.7);
+      x+=.24*rear**2*Math.sin(z*5.2-t*(agent.hunt?7.2:4.8)+a.phase);
+      y+=.033*rear*Math.sin(z*5.2-t*(agent.hunt?7.2:4.8)+a.phase+.7);
      }else{
       // Bell contraction and lagging tentacles; local y follows the body orientation.
       const bell=smooth((y+.03)/.73),pulse=.5+.5*Math.sin(t*2.06+a.phase);
@@ -120,22 +125,11 @@ export function ecology(){
     }
    }
    for(let i=0;i<schoolCount;i++){
-    const school=Math.floor(i/6),member=i%6;
-    const habitats=[
-     {origin:[1.9,4.5,-1.3],span:[2.6,1.2,3.4],speed:.28,phase:-1.55,scale:.18},
-     {origin:[-3.9,3.1,2.9],span:[2.7,2.3,3.1],speed:.23,phase:1.24,scale:.18},
-     {origin:[6.5,-.4,-3.0],span:[3.4,2.8,3.7],speed:.24,phase:2.65,scale:.18},
-     {origin:[-7.5,-1.8,-3.5],span:[4.0,3.5,4.1],speed:.21,phase:4.15,scale:.18}
-    ];
-    const a=habitats[school],{p,r,v,f}=basis(a,t-member*.32);
-    // Stagger the fish into small shoals, with each traveling behind its
-    // leader in world-space rather than duplicating a ring around the globe.
-    const side=(member%3-1)*.36, rise=(member%2-.5)*.24;
-    for(let j=0;j<3;j++)p[j]+=r[j]*side+v[j]*rise;
+    const fish=life.fish[i],{p,r,v,f}=basis(fish);
     for(let j=0;j<schoolPoints;j++){
-     let [x,y,z]=smallFish[j];x+=.25*clamp((-z+.10)/1)**2*Math.sin(z*5-t*6+i*.3);
+     let [x,y,z]=smallFish[j];x+=.25*clamp((-z+.10)/1)**2*Math.sin(z*5-t*(6+fish.panic*7)+i*.3);
      const s=.19+.04*(i%3);
-     write(buffer,k,p[0]+s*(r[0]*x+v[0]*y+f[0]*z),p[1]+s*(r[1]*x+v[1]*y+f[1]*z),p[2]+s*(r[2]*x+v[2]*y+f[2]*z),.51,.89,1,.85,.85);
+     write(buffer,k,p[0]+s*(r[0]*x+v[0]*y+f[0]*z),p[1]+s*(r[1]*x+v[1]*y+f[1]*z),p[2]+s*(r[2]*x+v[2]*y+f[2]*z),.51,.89,1,.85,.85*fish.fade);
      k+=9;
     }
    }

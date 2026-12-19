@@ -1,5 +1,5 @@
 import {warpSample,warpGLSL,bandSlot,stretchNear} from './warp.mjs?v=stretch8';
-import {acousticDisplacement,planetPressure,silentField} from './listening.mjs?v=habitat2';
+import {acousticDisplacement,planetPressure,silentField} from './listening.mjs?v=life3';
 const stride=9;
 const silence=silentField();
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
@@ -44,7 +44,7 @@ float planetaryPressure(vec3 p){
  float a=sampleWave(.5+.25*dot(n,vec3(.63,.21,.74))+.065*radial+shift);
  float b=sampleWave(.5+.25*dot(n,vec3(-.48,.84,.25))-.065*radial+shift);
  float c=sampleWave(.24+.48*radial-shift);
- return clamp(1.9*(.48*a+.34*b+.18*c),-1.,1.);
+ return clamp(2.3*(.48*a+.34*b+.18*c),-1.,1.);
 }
 void main(){
  float layer=attr.z;
@@ -75,7 +75,7 @@ void main(){
  float pressure=0.;
  if(soundEnergy>.001&&layer<2.5){
   pressure=planetaryPressure(p);
-  float e=soundEnergy*(world*1.18+air*(.92-aurora*.78)+(interior?1.16:0.)+(layer>1.9?.045:0.));
+  float e=soundEnergy*(world*1.68+air*(1.35-aurora*1.19)+(interior?1.55:0.)+(layer>2.1?.65:layer>1.9?.045:0.));
   q+=n*(e*pressure*min(1.,length(p)/.8));
  }
  vec3 r=q-eye;
@@ -87,7 +87,7 @@ void main(){
  float age=max(0.,time-gust.z), rad=length(dx);
  float push=exp(-rad*rad*37.)*exp(-age*2.9)*gust.w;
  float ripple=sin((rad-age*.41)*42.)*exp(-abs(rad-age*.41)*13.)*exp(-age*1.9)*gust.w;
- uv+=(push*.092+ripple*.026)*normalize(dx+vec2(.0001))/aspect;
+ uv+=(1.-fauna)*(push*.092+ripple*.026)*normalize(dx+vec2(.0001))/aspect;
  float facing=dot(n,normalize(eye-q));
  float day=max(0.,dot(n,normalize(vec3(-.72,.82,.39))));
  float front=smoothstep(-.06,.08,facing);
@@ -105,7 +105,7 @@ void main(){
  float drift=.80+.20*sin(dot(p,vec3(9.,6.,13.))-time*(air>0.?2.1:2.9));
  float intensity=attr.y*drift*visibility;
  if(interior)intensity=attr.y*soundEnergy*(.025+.93*smoothstep(.12,.62,abs(pressure)));
- if(world>0.)intensity*=1.+soundEnergy*abs(pressure)*1.8;
+ if(world>0.)intensity*=1.+soundEnergy*abs(pressure)*2.5;
  if(layer<.5)intensity*=mix(.57,1.08,day)*mix(1.,1.24,wider);
  if(air>0.)intensity*=mix(.84,1.58,edge)*mix(.83,1.15,wider);
  float size=clamp(7.8/max(1.,z),.88+(.29*wider)*(air+world),2.65);
@@ -141,7 +141,7 @@ void main(){
  }
  streak=vec3(axis,tail);
  vec3 tint=ink*mix(.72,1.10,day+attr.z*.12);
- if((interior||world>0.||air>0.)&&soundEnergy>.001){vec3 resonating=pressure>0.?vec3(.66,1.,.92):vec3(.52,.56,1.);tint=mix(tint,resonating,soundEnergy*min(1.,abs(pressure)*2.5)*(interior?1.:.78));}
+ if((interior||world>0.||air>0.||(layer>2.1&&layer<2.5))&&soundEnergy>.001){vec3 resonating=pressure>0.?vec3(.66,1.,.92):vec3(.52,.56,1.);tint=mix(tint,resonating,soundEnergy*min(1.,abs(pressure)*2.5)*(interior?1.:.78));}
  col=vec4(tint,intensity);
  gl_PointSize=min(27.,attr.x*size*optics.w*(1.+tail));
  gl_Position=vec4(uv,0.,1.);
@@ -253,7 +253,7 @@ function software(canvas,ctx,base){
     if(depth<.1)continue;
     let u=(X*c.right[0]+Y*c.right[1]+Z*c.right[2])*c.fx/depth,v=(X*c.up[0]+Y*c.up[1]+Z*c.up[2])*c.fy/depth+c.center;
     if(Math.abs(u)>1.2||Math.abs(v)>1.2)continue;
-    if(brush.strength>.001&&t-brush.t<3){
+    if(!fauna&&brush.strength>.001&&t-brush.t<3){
      const dx=(u-brush.x)*aspect,dy=v-brush.y,d=Math.hypot(dx,dy),age=Math.max(0,t-brush.t);
      if(d>.001&&d<1.5){
       const push=(Math.exp(-d*d*37-age*2.9)*.092+Math.sin((d-age*.41)*42)*Math.exp(-Math.abs(d-age*.41)*13-age*1.9)*.026)*brush.strength;
@@ -262,10 +262,10 @@ function software(canvas,ctx,base){
     }
     let alpha=data[i+7]*(.80+.20*Math.sin(x*9+y*6+z*13-t*2.9))*(veil?Math.max(0,1-c.outward/.79)*(.09+.83*Math.max(c.flow.energy,c.dive*.64))*drift.fade*Math.min(1,Math.max(0,(depth-.15)/.4)):(space||fauna)?mask*(space?(.68+.36*c.outward):1):Math.min(1,Math.max(0,(facing+(air?.27:.03))*9)));
     if(interior)alpha=data[i+7]*audio.energy*(.025+.93*smooth(.12,.62,Math.abs(pressure)));
-    if(l===0)alpha*=1+audio.energy*Math.abs(pressure)*1.8;
+    if(l===0)alpha*=1+audio.energy*Math.abs(pressure)*2.5;
     if(alpha<.04)continue;
     let red=data[i+3]*255,green=data[i+4]*255,blue=data[i+5]*255;
-    if((interior||l===0||air)&&audio.energy>.001){
+    if((interior||l===0||air||l===2.25)&&audio.energy>.001){
      const f=audio.energy*Math.min(1,Math.abs(pressure)*2.5)*(interior?1:.78),c=pressure>0?[.66,1,.92]:[.52,.56,1];
      red+=(c[0]*255-red)*f;green+=(c[1]*255-green)*f;blue+=(c[2]*255-blue)*f;
     }
