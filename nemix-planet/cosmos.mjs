@@ -42,7 +42,7 @@ export function cosmicCamera(base,outer,t,aspect,view,focus=null,focusAmount=0,g
  const systemDistance=Math.max(125,110/Math.min(1,aspect))/view.zoom;
  const galaxyDistance=Math.max(1780,1730/Math.min(1,aspect))/view.zoom;
  let d=Math.exp(mix(mix(Math.log(base.d),Math.log(systemDistance),sys),Math.log(galaxyDistance),gal));
- const wide=smooth(group),groupDistance=Math.max(5500,4800/Math.min(1,aspect))/view.zoom;
+ const wide=smooth(group),groupDistance=Math.max(4350,4350/Math.min(1,aspect))/view.zoom;
  target=lerp(target,GROUP_CENTER,wide);
  d=Math.exp(mix(Math.log(d),Math.log(groupDistance),wide));
  // Close inspection stays in the planetary chapter; retreating on scroll releases focus.
@@ -55,7 +55,7 @@ export function cosmicCamera(base,outer,t,aspect,view,focus=null,focusAmount=0,g
  const offset=[Math.sin(angle)*Math.cos(elev),Math.sin(elev),Math.cos(angle)*Math.cos(elev)];
  const eye=add(target,mul(offset,d)),forward=unit(sub(target,eye)),r0=unit(cross(forward,[0,1,0])),u0=cross(r0,forward);
  const right=add(mul(r0,Math.cos(view.roll)),mul(u0,Math.sin(view.roll))),up=cross(right,forward);
- return {...base,eye,forward,right,up,d,center:mix(base.center,-.12,sys),fx:1.55/aspect,fy:1.55,outward:1,dive:0,
+ return {...base,eye,forward,right,up,d,center:mix(mix(base.center,-.12,sys),.065,wide),fx:1.55/aspect,fy:1.55,outward:1,dive:0,
   cosmos:{local:1-smooth((outer-.10)/.22),system:smooth((outer-.035)/.15)*(1-smooth((outer-.61)/.25)),galaxy:.19*smooth((outer-.13)/.24)+.81*smooth((outer-.50)/.29),group:smooth((group-.025)/.42)}};
 }
 

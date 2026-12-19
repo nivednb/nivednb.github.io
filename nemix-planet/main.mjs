@@ -1,8 +1,8 @@
-import {galaxyGroupPoints,groupBodies} from './galaxy-group.mjs?v=dragonlife2';
-import {cosmicDragon} from './cosmic-dragon.mjs?v=dragonlife2';
+import {galaxyGroupPoints,groupBodies,groupNormals} from './galaxy-group.mjs?v=cluster3';
+import {cosmicDragon} from './cosmic-dragon.mjs?v=cluster3';
 import {receiveDragon,receiveShip} from './cosmic-models.mjs?v=group1';
 import {cosmicWeather,companionPoints} from './cosmic-weather.mjs?v=frontier2';
-import {stellarExpansion} from './stellar-expansion.mjs?v=group1';
+import {stellarExpansion} from './stellar-expansion.mjs?v=cluster3';
 import {cosmicLife} from './cosmic-life.mjs?v=cosmiclife2';
 import {bodiesFor} from './resonance.mjs?v=cosmiclife2';
 import {navigation,geometry,follow} from './navigation.mjs?v=stretch8';
@@ -10,11 +10,11 @@ import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
 import {landscape,interspace,resonantInterior,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=life3';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=dragonlife2';
+import {renderer} from './renderer.mjs?v=cluster3';
 import {aurora,ecology,receiveFauna} from './ecology.mjs?v=cosmiclife2';
 import {listening,silentField,testInput} from './listening.mjs?v=life3';
 
-import {cosmos,cosmicCamera,splitJourney,scrollFor,worlds,systemCenters,SYSTEM_STOP} from './cosmos.mjs?v=group1';
+import {cosmos,cosmicCamera,splitJourney,scrollFor,worlds,systemCenters,SYSTEM_STOP} from './cosmos.mjs?v=cluster3';
 
 const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
@@ -27,7 +27,7 @@ const params=new URLSearchParams(location.search);
 const planetOnly=params.get('scope')==='planet';
 if(planetOnly)page.classList.add('planet-only');
 let environment=null,expeditionClock=0,groupMesh=null;
-const neighbors=groupBodies(),dragonLife=cosmicDragon();
+const neighbors=groupBodies(),normals=groupNormals(),dragonLife=cosmicDragon();
 let groupAxis={value:0,velocity:0},outerAxis={value:0,velocity:0},focusAxis={value:0,velocity:0},focus=null,focusAim=null,cosmicWorld=null,cosmicQuality=null,outerGoal=0;
 const scaleNav=el('scale-nav'),worldNav=el('world-nav'),homeBeacon=el('home-beacon');
 homeBeacon.addEventListener('click',()=>chooseScale('system'));
@@ -209,11 +209,20 @@ function stir(x,y,strength=1){
  brush.t=time;brush.strength=strength;
  scene.dataset.brushed=String(++eyeFrame);
 }
+function dragonContact(x,y,strength=1,force=false){
+ if(!camera||navigatorModel.active||fingerLock)return false;
+ const rect=scene.getBoundingClientRect();
+ return dragonLife.interact(camera,(x-rect.left)/cssSize.w*2-1,1-(y-rect.top)/cssSize.h*2,performance.now()*.001,strength,force);
+}
 scene.addEventListener('pointermove',ev=>{
- if(ev.pointerType==='mouse'&&!ev.target.closest('a,button'))stir(ev.clientX,ev.clientY,.87);
+ if(ev.pointerType==='mouse'&&!ev.target.closest('a,button')){
+  stir(ev.clientX,ev.clientY,.87);if(ev.buttons)dragonContact(ev.clientX,ev.clientY,.95);
+ }
 },{passive:true});
 scene.addEventListener('pointerdown',ev=>{
- if(ev.pointerType==='mouse'&&!ev.target.closest('a,button'))stir(ev.clientX,ev.clientY,1.42);
+ if(ev.pointerType==='mouse'&&!ev.target.closest('a,button')){
+  dragonContact(ev.clientX,ev.clientY,1.25,true);stir(ev.clientX,ev.clientY,1.42);
+ }
 },{passive:true});
 function select(x,y){
  if(!camera)return;
@@ -262,7 +271,11 @@ scene.addEventListener('touchstart',ev=>{
  if(claim(ev))return;
  if(ev.target.closest('a,button')||fingerLock)return;
  if(ev.touches.length===1){
-  const t=ev.touches[0];one={x:t.clientX,y:t.clientY,time:performance.now(),drag:false};
+  const t=ev.touches[0],hit=dragonContact(t.clientX,t.clientY,1.25,true);
+  one={x:t.clientX,y:t.clientY,time:performance.now(),drag:false,dragon:hit};
+  // Claim only contact with the moving creature. Elsewhere, normal one-finger
+  // vertical scrolling continues to govern the journey.
+  if(hit&&ev.cancelable)ev.preventDefault();
   stir(t.clientX,t.clientY,1.40);
  }
 },{passive:false});
@@ -275,6 +288,10 @@ scene.addEventListener('touchmove',ev=>{
  if(ev.touches.length===1){
   const t=ev.touches[0];
   if(one&&Math.hypot(t.clientX-one.x,t.clientY-one.y)>8)one.drag=true;
+  if(one?.dragon){
+   if(ev.cancelable)ev.preventDefault();
+   dragonContact(t.clientX,t.clientY,1.0);
+  }else dragonContact(t.clientX,t.clientY,.7);
   stir(t.clientX,t.clientY,.95);
  }
 },{passive:false});
@@ -282,7 +299,7 @@ for(const event of ['touchend','touchcancel'])scene.addEventListener(event,ev=>{
  const now=performance.now();
  if(ev.touches.length<2&&navigatorModel.active){navigatorModel.end(now,reduced.matches||event==='touchcancel');pairIds=null;}
  if(ev.touches.length===0){
-  if(event==='touchend'&&one&&!one.drag&&!fingerLock&&now-one.time<330&&!ev.target.closest('a,button'))select(one.x,one.y);
+  if(event==='touchend'&&one&&!one.drag&&!one.dragon&&!fingerLock&&now-one.time<330&&!ev.target.closest('a,button'))select(one.x,one.y);
   one=null;fingerLock=false;
  }
 },{passive:true});
@@ -331,7 +348,7 @@ function render(now){
  if(fades.system>.001||fades.galaxy>.001){
   const q=cosmicQ;
   if(!cosmicWorld||cosmicQuality!==q){cosmicQuality=q;cosmicWorld=cosmos(q);environment=join(cosmicWeather(q),companionPoints(q));groupMesh=galaxyGroupPoints(q);}
-  cosmicBatch={galaxy:cosmicWorld.galaxy,system:fades.system>.001?cosmicWorld.draw(time,focus):new Float32Array(0),bodies:bodiesFor(centers),environment,neighbors,group:groupAxis.value>.025?groupMesh:null};
+  cosmicBatch={galaxy:cosmicWorld.galaxy,system:fades.system>.001?cosmicWorld.draw(time,focus):new Float32Array(0),bodies:bodiesFor(centers),environment,neighbors,normals,group:groupAxis.value>.025?groupMesh:null};
  }
  camera.flow=warp(camera,dt*.001,reduced.matches);
  camera.rush=camera.flow.energy*(1-camera.outward);
@@ -384,7 +401,7 @@ function render(now){
   scene.dataset.outer=outerAxis.value.toFixed(3);
   scene.dataset.group=groupAxis.value.toFixed(3);scene.dataset.groupParticles=cosmicBatch?.group?.length/9||0;
   scene.dataset.dragonParticles=dragon.length/9;scene.dataset.dragonTouches=dragonLife.touches;
-  const ds=dragonLife.stats();scene.dataset.dragonDistance=ds.distance.toFixed(1);scene.dataset.dragonJourneys=ds.journeys;scene.dataset.dragonHead=ds.head.map(v=>v.toFixed(1)).join(',');
+  const ds=dragonLife.stats();scene.dataset.dragonDistance=ds.distance.toFixed(1);scene.dataset.dragonJourneys=ds.journeys;scene.dataset.dragonReaction=ds.reaction.toFixed(2);scene.dataset.dragonImpact=ds.impactSerial;scene.dataset.dragonHead=ds.head.map(v=>v.toFixed(1)).join(',');
   scene.dataset.localOpacity=fades.local.toFixed(3);scene.dataset.systemOpacity=fades.system.toFixed(3);scene.dataset.galaxyOpacity=fades.galaxy.toFixed(3);
   scene.dataset.galaxyParticles=cosmicBatch?cosmicBatch.galaxy.length/9:0;scene.dataset.systemParticles=cosmicBatch?cosmicBatch.system.length/9:0;
   const ecologyStats=outerLife.stats;

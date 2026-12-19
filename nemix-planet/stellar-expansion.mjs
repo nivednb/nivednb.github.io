@@ -1,4 +1,4 @@
-import {GALAXY_GROUPS} from './galaxy-group.mjs?v=group1';
+import {GALAXY_GROUPS} from './galaxy-group.mjs?v=cluster3';
 import {R,TAU,clamp,mix,smooth,point,rnd,sub,unit,cross} from './space.mjs?v=life3';
 import {GALAXY_CENTER,worlds,systemCenters} from './cosmos.mjs?v=group1';
 import {COMPANION} from './cosmic-weather.mjs?v=frontier2';

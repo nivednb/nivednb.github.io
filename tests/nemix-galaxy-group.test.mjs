@@ -89,3 +89,28 @@ test('tier four starts only with group authorization and operational relay, pres
  assert(Math.abs(r.produced-r.stock-r.cargo-r.spent)<1e-6);
  for(const n of s.nodes.slice(1))assert(n.modules<=n.received);
 });
+test('direct creature contact creates an immediate visible deformation and sustained evasive movement on phone and desktop',async()=>{
+ const model=await receiveDragon(request);
+ for(const aspect of [.49,1.56]){
+  const a=cosmicDragon(),b=cosmicDragon();a.setModel(model);b.setModel(model);
+  const c=cosmicCamera(lens(1,aspect,view),1,0,aspect,view,null,0,1);
+  for(let i=0;i<60;i++){a.draw(i*.05,1,1,c,null,'portable');b.draw(i*.05,1,1,c,null,'portable');}
+  const before=a.draw(2.95,1,1,c,null,'portable').slice(),[x,y]=cameraPoint(a.stats().spine[21],c);
+  assert.equal(a.interact(c,4,4,2.95),false);
+  assert(a.interact(c,x+.025,y,2.95,1.25,true));
+  assert.equal(a.stats().impactSerial,1);assert(a.stats().reaction>0);
+  const after=a.draw(2.95,1,1,c,null,'portable');
+  let moved=0,lit=0;for(let i=0;i<after.length;i+=9){if(Math.hypot(after[i]-before[i],after[i+1]-before[i+1],after[i+2]-before[i+2])>15)moved++;if(after[i+7]>before[i+7]+.02)lit++;}
+  assert(moved>200&&lit>200,aspect+': '+moved+' moved, '+lit+' lit');
+  for(let i=60;i<80;i++){a.draw(i*.05,1,1,c,null,'portable');b.draw(i*.05,1,1,c,null,'portable');}
+  assert(Math.hypot(...a.stats().head.map((v,i)=>v-b.stats().head[i]))>40);
+ }
+});
+test('group has distinct galaxy morphologies, actual depth and intergalactic particle populations',async()=>{
+ const {groupNormals}=await import('../nemix-planet/galaxy-group.mjs'),n=groupNormals();
+ assert.equal(new Set(GALAXY_GROUPS.map(g=>g.shape)).size,5);
+ for(let i=0;i<15;i+=3)assert(Math.abs(Math.hypot(...n.slice(i,i+3))-1)<1e-4);
+ const p=galaxyGroupPoints('portable'),counts=new Map();
+ for(let i=0;i<p.length;i+=9)counts.set(p[i+8],(counts.get(p[i+8])||0)+1);
+ assert(counts.get(45)>3000&&counts.get(46)>1500);
+});

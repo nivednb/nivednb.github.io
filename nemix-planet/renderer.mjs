@@ -25,6 +25,7 @@ uniform float soundPhase;
 uniform vec4 soundWave[16];
 uniform vec4 bodies[5];
 uniform vec4 neighbors[5];
+uniform vec3 neighborNormals[5];
 uniform float groupFade;
 varying vec4 col;
 varying vec3 streak;
@@ -58,9 +59,10 @@ void main(){
   bool fauna=layer>15.5&&layer<17.5;
   bool weather=layer>=18.&&layer<20.;
   bool neighbor=layer>=40.&&layer<45.;
+  bool cloudStream=layer==45.;bool deep=layer==46.;
   bool guardian=layer==31.;
   bool craft=layer==25.||layer==26.||layer==30.;
-  bool groupLayer=neighbor||layer==30.;
+  bool groupLayer=neighbor||cloudStream||deep||layer==30.;
   bool galactic=layer<9.5||(layer>14.5&&layer<15.5)||layer==17.||layer==19.||layer==26.||layer==28.;
   float fade=guardian?1.:groupLayer?groupFade:galactic?cosmic.z:cosmic.y;
   if(layer==19.||layer==28.)fade*=smoothstep(.20,.68,cosmic.z);
@@ -76,6 +78,14 @@ void main(){
    float a=time*.0025*(1./(.45+length(v.xz)/890.)-1./(.45+494.9/890.));
    q=g+vec3(v.x*cos(a)-v.z*sin(a),v.y,v.x*sin(a)+v.z*cos(a));
   }
+  if(neighbor){
+   vec4 body=neighbors[0];vec3 axis=neighborNormals[0];
+   if(layer==41.){body=neighbors[1];axis=neighborNormals[1];}if(layer==42.){body=neighbors[2];axis=neighborNormals[2];}
+   if(layer==43.){body=neighbors[3];axis=neighborNormals[3];}if(layer==44.){body=neighbors[4];axis=neighborNormals[4];}
+   vec3 v=p-body.xyz;float a=time*.008*(1./(.45+length(v)/body.w)-.75);
+   q=body.xyz+v*cos(a)+cross(axis,v)*sin(a)+axis*dot(axis,v)*(1.-cos(a));
+  }
+  if(cloudStream){vec3 w=p*.002;float a=sin(w.x+w.z+time*.38),b=sin(w.y-w.x-time*.31);q+=vec3(a,b,a-b)*28.;}
   float pressure=0.;
   if(soundEnergy>.001){
    if(planet){
@@ -109,7 +119,7 @@ void main(){
   }
   vec3 r=q-eye;float z=dot(r,forward);
   vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
-  if(!fauna&&!craft&&!guardian){
+  if(!fauna&&!craft&&!guardian&&!deep){
    vec2 aspect=vec2(optics.y/optics.x,1.),dx=(uv-gust.xy)*aspect;
    float age=max(0.,time-gust.z), rad=length(dx);
    float push=exp(-rad*rad*25.)*exp(-age*2.9)*.145;
@@ -119,7 +129,9 @@ void main(){
   float level=attr.y*fade;
   float sz=attr.x;
   if(guardian){sz*=clamp(3800./max(100.,z),.92,1.35);}
-  else if(neighbor){sz*=1.04;level*=.88+.12*sin(dot(p,vec3(.317,.131,.173))+time*.62);}
+  else if(neighbor){sz*=1.06;level*=.92+.08*sin(dot(p,vec3(.317,.131,.173))+time*.62);}
+  else if(cloudStream){sz*=1.13;level*=.72+.12*sin(dot(p,vec3(.013,.009,.017))+time*.35);}
+  else if(deep){level*=.76+.22*sin(dot(p,vec3(.12,.17,.13))+time*.52);}
   else if(weather){sz*=1.33;level*=.82+.18*sin(time*.8+dot(p,vec3(.11,.065,.09))/(layer==19.?14.:1.));}
   else if(craft){sz*=1.20;}
   else if(fauna){sz*=clamp((layer==17.?1500.:115.)/max(5.,z),.90,2.1);sz*=1.24;}
@@ -256,7 +268,7 @@ function gpu(canvas,gl,base){
  gl.useProgram(prog);
  const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
  slots.forEach(i=>gl.enableVertexAttribArray(i));
- const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow','cosmic','soundEnergy','soundPhase','soundWave[0]','bodies[0]','neighbors[0]','groupFade'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow','cosmic','soundEnergy','soundPhase','soundWave[0]','bodies[0]','neighbors[0]','neighborNormals[0]','groupFade'].map(k=>[k,gl.getUniformLocation(prog,k)]));
  const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer(),galaxy=gl.createBuffer(),solar=gl.createBuffer(),swimmers=gl.createBuffer(),weatherBuffer=gl.createBuffer(),fleetBuffer=gl.createBuffer(),groupBuffer=gl.createBuffer(),dragonBuffer=gl.createBuffer(),emptyBodies=new Float32Array(20);let prior,priorGalaxy,priorEnvironment,priorGroup;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
  gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function draw(buffer,count){
@@ -274,6 +286,7 @@ function gpu(canvas,gl,base){
   gl.uniform1f(u.soundEnergy,audio.energy);gl.uniform1f(u.soundPhase,audio.phase);gl.uniform4fv(u["soundWave[0]"],audio.wave);
   gl.uniform4fv(u["bodies[0]"],outer?.bodies??emptyBodies);
   gl.uniform4fv(u["neighbors[0]"],outer?.neighbors??emptyBodies);
+  gl.uniform3fv(u["neighborNormals[0]"],outer?.normals??new Float32Array(15));
   gl.uniform1f(u.groupFade,fades.group??0);
   if(outer?.group?.length&&(fades.group??0)>.001){
    if(priorGroup!==outer.group){priorGroup=outer.group;gl.bindBuffer(gl.ARRAY_BUFFER,groupBuffer);gl.bufferData(gl.ARRAY_BUFFER,outer.group,gl.STATIC_DRAW);}
@@ -299,6 +312,7 @@ function gpu(canvas,gl,base){
   draw(dynamic,pts.length/stride);
  }};
 }
+const splatKernels=Array.from({length:6},(_,r)=>{const a=[];for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++){const d=(x*x+y*y)/(r*r||1);if(d<=1)a.push(x,y,Math.exp(-3.9*d)*.72);}return a;});
 function software(canvas,ctx,base){
  let image;
  function draw(c,t,brush,pts,pixelRatio,settled,audio=silence,outer=null){
@@ -321,7 +335,7 @@ function software(canvas,ctx,base){
    if(!data||(fade>=0&&fade<.001))return;
    for(let i=0;i<data.length;i+=stride){
     const l=data[i+8];let x=data[i],y=data[i+1],z=data[i+2];
-    const galactic=l===9||l===15||l===17||l===19||l===26||l===28,weather=l===18||l===19,craft=l===25||l===26||l===30,neighbor=l>=40&&l<45,guardian=l===31,groupLayer=neighbor||l===30;
+    const galactic=l===9||l===15||l===17||l===19||l===26||l===28,weather=l===18||l===19,craft=l===25||l===26||l===30,neighbor=l>=40&&l<45,stream=l===45,deep=l===46,guardian=l===31,groupLayer=neighbor||stream||deep||l===30;
     let level=data[i+7]*(fade<0?(guardian?1:groupLayer?(fades.group??0):galactic?fades.galaxy:fades.system):fade),sz=data[i+6];
     if(l===19||l===28)level*=smooth(.20,.68,fades.galaxy);
     if(level<.004)continue;
@@ -336,20 +350,34 @@ function software(canvas,ctx,base){
      const ca=Math.cos(a),sa=Math.sin(a);x=-430+vx*ca-vz*sa;z=-245+vx*sa+vz*ca;
      level*=.88+.12*Math.sin(data[i]*.317+y*.131+data[i+2]*.173+t*.62);
     }
+    if(neighbor&&outer.normals&&outer.neighbors){
+     const n=(l-40)*3,k=(l-40)*4,ax=outer.normals[n],ay=outer.normals[n+1],az=outer.normals[n+2],
+     cx=outer.neighbors[k],cy=outer.neighbors[k+1],cz=outer.neighbors[k+2],vx=x-cx,vy=y-cy,vz=z-cz;
+     const a=t*.008*(1/(.45+Math.hypot(vx,vy,vz)/outer.neighbors[k+3])-.75),ca=Math.cos(a),sa=Math.sin(a),d=(ax*vx+ay*vy+az*vz)*(1-ca);
+     x=cx+vx*ca+(ay*vz-az*vy)*sa+ax*d;y=cy+vy*ca+(az*vx-ax*vz)*sa+ay*d;z=cz+vz*ca+(ax*vy-ay*vx)*sa+az*d;
+     level*=.92+.08*Math.sin(data[i]*.317+data[i+1]*.131+data[i+2]*.173+t*.62);
+    }
+    if(stream){const a=Math.sin((x+z)*.002+t*.38),b=Math.sin((y-x)*.002-t*.31);x+=28*a;y+=28*b;z+=28*(a-b);level*=.72+.12*Math.sin(data[i]*.013+data[i+1]*.009+data[i+2]*.017+t*.35);}
+    if(deep)level*=.76+.22*Math.sin(x*.12+y*.17+z*.13+t*.52);
     const pressure=cosmicWave(audio,x,y,z,l,outer.bodies,acoustic,outer.neighbors);
     x+=acoustic[0];y+=acoustic[1];z+=acoustic[2];level*=1+Math.abs(pressure)*audio.energy*1.9;
     const X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2],depth=X*c.forward[0]+Y*c.forward[1]+Z*c.forward[2];
     if(depth<.15||level<.004)continue;
     let u=(X*c.right[0]+Y*c.right[1]+Z*c.right[2])*c.fx/depth,v=(X*c.up[0]+Y*c.up[1]+Z*c.up[2])*c.fy/depth+c.center;
-    if(!craft&&!guardian){cosmicBrush(u,v,aspect,brush,t,l,touch);u+=touch[0];v+=touch[1];}
+    if(!craft&&!guardian&&!deep){cosmicBrush(u,v,aspect,brush,t,l,touch);u+=touch[0];v+=touch[1];}
     if(Math.abs(u)>1.03||Math.abs(v)>1.03)continue;
-    sz*=guardian?Math.max(.92,Math.min(1.35,3800/Math.max(100,depth))):neighbor?1.04:weather?1.33:craft?1.20:(l===16||l===17)?1.24*Math.max(.90,Math.min(2.1,(l===17?1500:115)/Math.max(5,depth))):(l===9||l===15||l===28)?Math.max(.68,Math.min(2.1,1700/Math.max(100,depth))):l===12?.82:l===13?1.35:Math.max(.88,Math.min(2.6,122/Math.max(8,depth)));
+    sz*=guardian?Math.max(.92,Math.min(1.35,3800/Math.max(100,depth))):neighbor?1.06:stream?1.13:deep?1:weather?1.33:craft?1.20:(l===16||l===17)?1.24*Math.max(.90,Math.min(2.1,(l===17?1500:115)/Math.max(5,depth))):(l===9||l===15||l===28)?Math.max(.68,Math.min(2.1,1700/Math.max(100,depth))):l===12?.82:l===13?1.35:Math.max(.88,Math.min(2.6,122/Math.max(8,depth)));
     sz*=pixelRatio;
     const px=Math.round((u*.5+.5)*w),py=Math.round((.5-v*.5)*h),amount=level*Math.min(255,154+51*sz);
     const f=audio.energy*Math.min(1,Math.abs(pressure)*2.1)*.52,tint=pressure>0?[.63,1,.92]:[.61,.55,1];
     const red=(data[i+3]+(tint[0]-data[i+3])*f)*255,green=(data[i+4]+(tint[1]-data[i+4])*f)*255,blue=(data[i+5]+(tint[2]-data[i+5])*f)*255;
-    put(px,py,red,green,blue,amount);
-    if(sz>1.3){const glow=amount*Math.min(.55,(sz-1)*.52);put(px-1,py,red,green,blue,glow);put(px+1,py,red,green,blue,glow);put(px,py-1,red,green,blue,glow);put(px,py+1,red,green,blue,glow);}
+    if((neighbor||stream)&&sz>3.1){
+     const rr=Math.min(5,Math.max(2,Math.round(sz*.47))),kernel=splatKernels[rr];
+     for(let j=0;j<kernel.length;j+=3)put(px+kernel[j],py+kernel[j+1],red,green,blue,amount*kernel[j+2]);
+    }else{
+     put(px,py,red,green,blue,amount);
+     if(sz>1.3){const glow=amount*Math.min(.55,(sz-1)*.52);put(px-1,py,red,green,blue,glow);put(px+1,py,red,green,blue,glow);put(px,py-1,red,green,blue,glow);put(px,py+1,red,green,blue,glow);}
+    }
    }
   }
   function batch(data){

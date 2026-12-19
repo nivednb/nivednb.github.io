@@ -33,3 +33,10 @@
 @media(max-height:445px){.world-nav{bottom:94px}}
 
 .home-beacon{position:absolute;z-index:4;transform:translate(-50%,-50%);min-height:44px;background:transparent;border:0;color:#9cf4de;cursor:pointer;font:500 10px/1 ui-monospace,SFMono-Regular,Consolas,monospace;text-shadow:0 1px 5px #080914,0 1px 8px #080914;white-space:nowrap;touch-action:manipulation}.home-beacon:before{content:'';position:absolute;left:50%;top:1px;width:1px;height:7px;background:#a0f4e3aa}.home-beacon:focus-visible{outline:2px solid #fff}
+
+/* The widest scene is the feature, not a title blocking the sky. */
+#window[data-scope=group] .chapter{top:clamp(89px,11%,125px);max-width:245px}
+#window[data-scope=group] .chapter h1{font-size:clamp(32px,3.8vw,52px);line-height:1.02;letter-spacing:-.055em}
+#window[data-scope=group] .chapter>p:last-child{font-size:13px;max-width:24ch;margin-top:8px}
+#window[data-scope=group] .chapter .mono{margin-bottom:7px}
+@media(max-width:600px){#window[data-scope=group] .chapter{top:clamp(70px,12%,106px);max-width:85%}#window[data-scope=group] .chapter h1{font-size:clamp(30px,8.5vw,43px)}#window[data-scope=group] .chapter>p:last-child{font-size:12px;max-width:30ch}}

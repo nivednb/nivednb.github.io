@@ -1,4 +1,5 @@
-import {GROUP_CENTER,GROUP_RIGHT,GROUP_UP,GROUP_DEPTH} from './cosmos.mjs?v=group1';
+import {GROUP_CENTER,GROUP_RIGHT,GROUP_UP,GROUP_DEPTH} from './cosmos.mjs?v=cluster3';
+import {GALAXY_GROUPS} from './galaxy-group.mjs?v=cluster3';
 import {TAU,clamp,smooth,mix,unit,cross,dot,sub,rnd,cameraPoint} from './space.mjs?v=life3';
 
 const zero=new Float32Array(0),add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,n)=>a.map(v=>v*n),lerp=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
@@ -59,9 +60,10 @@ export function bindDragon(model){
 }
 
 const start=[115,485,430],headStart=toWorld(start);
-const retreatDuration=1.5;
+const retreatDuration=1.65;
 export function cosmicDragon(){
- let rig=null,particles=zero,last=null,active=false,clock=0,head=headStart.slice(),heading=unit(add(GROUP_RIGHT,mul(GROUP_UP,.17))),goal=toWorld([1260,640,540]),trip=0,journeys=0,touches=0,retreat=[0,0,0],retreatTime=0,distance=0;
+ let rig=null,particles=zero,last=null,active=false,clock=0,head=headStart.slice(),heading=unit(add(GROUP_RIGHT,mul(GROUP_UP,.17))),goal=toWorld([1260,640,540]),trip=0,journeys=0,touches=0,retreat=[0,0,0],retreatTime=0,distance=0,opacity=0,lastDirect=-Infinity,lastPassive=-Infinity,impactSerial=0;
+ const impacts=[];
  // Pre-seed a continuous history behind the head; no galaxy-sourced particles.
  // The wanderer is already alive beyond the visible edge of the first galaxy.
  const history=[];
@@ -88,7 +90,14 @@ export function cosmicDragon(){
    // A travelling muscular wave travels head-to-tail, always transverse
    // to the local path instead of bobbing the whole rigid creature.
    const amp=smooth(u/.22)*(.48+.52*u),wave=Math.sin(u*TAU*1.45-clock*2.4)*amp;
-   p.push(add(base,add(mul(sideways,69*wave),mul(normal,34*Math.sin(u*TAU*1.1-clock*1.7)*amp))));
+   let v=add(base,add(mul(sideways,69*wave),mul(normal,34*Math.sin(u*TAU*1.1-clock*1.7)*amp)));
+   for(const hit of impacts){
+    const age=clock-hit.born,d=Math.abs(u-hit.u),crest=Math.exp(-Math.pow((d-age*.40)/(.10+age*.11),2)),envelope=Math.exp(-age*2.35);
+    // Immediate local yielding, followed by a travelling startle wave.
+    const lift=hit.power*envelope*(.30+.70*crest);
+    v=add(v,mul(hit.dir,lift));
+   }
+   p.push(v);
   }
   spine=p.map((v,i)=>{
    const tangent=unit(sub(p[Math.min(BONES,i+1)],p[Math.max(0,i-1)]));
@@ -105,31 +114,57 @@ export function cosmicDragon(){
    const key=trip*12+j, x=(rnd(key,841)-.5)*3200,y=(rnd(key,842)-.5)*2110+75,z=350+500*rnd(key,843);
    const p=[x,y,z], delta=sub(p,here),d=length(delta);
    if(d<700)continue;
-   const safe=Math.min(...[[-880,-350],[1770,1310],[1850,-1250],[-2050,1380],[-2070,-1430],[25,-2200]].map(g=>Math.hypot(x-g[0],y-g[1])));
+   const safe=Math.min(Math.hypot(x+880,y+350),...GALAXY_GROUPS.map(g=>Math.hypot(x-g.xyz[0],y-g.xyz[1])));
    const dir=unit(sub(toWorld(p),head));
    const rating=clamp(safe/1000)*1.5+dot(dir,heading)*.8+clamp(d/1900)*.4+rnd(key,844)*.20;
    if(rating>score){score=rating;chosen=p;}
   }
   goal=toWorld(chosen??[-here[0]*.7,-here[1]*.6,560]);trip++;journeys++;
  }
- function touch(camera,brush,t){
-  if(!brush||brush.strength<=.001||t-brush.t>1.15)return;
-  let best=Infinity,pick=null;
-  for(let i=0;i<=BONES;i+=3){
-   const [u,v,z]=cameraPoint(spine[i].p,camera);
-   const dx=(u-brush.x)*camera.fy/camera.fx,dy=v-brush.y,d=Math.hypot(dx,dy);
-   if(z>0&&d<best){best=d;pick=[dx,dy];}
+ // Test the actual projected polyline, including between bones. Screen
+ // distances are corrected for aspect ratio so mobile and desktop share a
+ // usable hit area. A tap need not land on an individual luminous grain.
+ function hitTest(camera,x,y,max=.13){
+  if(opacity<.02||!active||!camera)return null;
+  let best=max,pick=null;
+  const aspect=camera.fy/camera.fx;
+  for(let i=1;i<=BONES;i++){
+   const a=cameraPoint(spine[i-1].p,camera),b=cameraPoint(spine[i].p,camera);
+   if(a[2]<=0||b[2]<=0)continue;
+   const ax=(a[0]-x)*aspect,ay=a[1]-y,bx=(b[0]-x)*aspect,by=b[1]-y,dx=bx-ax,dy=by-ay;
+   const q=clamp(-(ax*dx+ay*dy)/Math.max(.0000001,dx*dx+dy*dy));
+   const u=ax+q*dx,v=ay+q*dy,d=Math.hypot(u,v);
+   if(d<best){best=d;pick={u:(i-1+q)/BONES,dx:u,dy:v,depth:mix(a[2],b[2],q),distance:d};}
   }
-  if(best>.20||!pick)return;
-  // A near-body touch becomes a persistent avoidance impulse on the living
-  // head. All trailing segments subsequently follow that changed route.
-  const dir=unit(add(mul(camera.right,pick[0]+.0001),mul(camera.up,pick[1]+.0001)));
-  retreat=add(mul(retreat,.50),mul(dir,brush.strength*(1-best/.20)*1.8));
+  return pick;
+ }
+ function impact(camera,hit,strength=1,direct=true){
+  const dir=hit.distance>.008?unit(add(mul(camera.right,hit.dx),mul(camera.up,hit.dy))):unit(cross(camera.forward,heading));
+  const strengthFactor=direct?1:.42;
+  // Scale by projected depth, not a fixed world-space force: a phone tap
+  // creates perceptible movement even in the outermost camera.
+  const power=clamp(hit.depth/camera.fy*.085,75,305)*clamp(strength,.25,1.4)*strengthFactor;
+  impacts.push({u:hit.u,dir,power,born:clock,id:++impactSerial});
+  if(impacts.length>3)impacts.shift();
+  retreat=add(mul(retreat,.20),mul(dir,1.55*strengthFactor*clamp(strength,.35,1.45)));
   retreatTime=retreatDuration;touches++;
+  updateSpine(); // synchronous: even a quick tap between frames is retained
+ }
+ function interact(camera,x,y,stamp,strength=1,force=false){
+  const hit=hitTest(camera,x,y,.13);
+  if(!hit)return false;
+  if(force||stamp-lastDirect>.115){lastDirect=stamp;impact(camera,hit,strength,true);}
+  return true;
+ }
+ function touch(camera,brush,t){
+  if(!brush||brush.strength<=.001||t-brush.t>.35||clock-lastPassive<.22||impacts.some(h=>clock-h.born<.24))return;
+  const hit=hitTest(camera,brush.x,brush.y,.17);
+  if(hit){lastPassive=clock;impact(camera,hit,brush.strength*(1-hit.distance/.2),false);}
  }
  function step(dt,audio){
   if(dt<=0)return;
   clock+=dt;retreatTime=Math.max(0,retreatTime-dt);
+  while(impacts.length&&clock-impacts[0].born>1.8)impacts.shift();
   if(length(sub(goal,head))<230)findGoal();
   const here=fromWorld(head);
   const inward=add(mul(GROUP_RIGHT,-Math.sign(here[0])*smooth((Math.abs(here[0])-1500)/400)),
@@ -137,9 +172,9 @@ export function cosmicDragon(){
   let aim=unit(add(unit(sub(goal,head)),mul(inward,2.4)));
   aim=unit(add(aim,add(mul(GROUP_UP,.21*Math.sin(clock*1.24)),mul(GROUP_DEPTH,.20*Math.sin(clock*.91+.5)))));
   if(retreatTime>0)aim=unit(add(aim,mul(retreat,retreatTime/retreatDuration*1.95)));
-  const turn=1-Math.exp(-dt*1.40);
+  const turn=1-Math.exp(-dt*(retreatTime>0?5.8:1.55));
   heading=unit(lerp(heading,aim,turn));
-  const speed=285+30*Math.sin(clock*.57)+Math.min(.9,length(retreat))*36*(retreatTime/retreatDuration)+(audio?.energy??0)*15;
+  const speed=285+30*Math.sin(clock*.57)+Math.min(1.7,length(retreat))*245*(retreatTime/retreatDuration)+(audio?.energy??0)*15;
   const change=mul(heading,speed*dt);head=add(head,change);distance+=length(change);
   history.unshift({p:head.slice(),s:distance});
   while(history.length>2&&distance-history.at(-2).s>bodyLength+180)history.pop();
@@ -149,7 +184,7 @@ export function cosmicDragon(){
   if(!rig)return zero;
   // A creature enters from the galaxy's edge before the galaxy-group camera
   // finishes retreating. No connection to galaxy geometry or radius.
-  const opacity=smooth((outer-.90)/.10)*smooth((group+.006)/.20);
+  opacity=smooth((outer-.90)/.10)*smooth((group+.006)/.20);
   if(!active&&outer>.90&&group>.001)active=true;
   if(active){
    if(opacity>.02)touch(camera,brush,t);
@@ -174,11 +209,13 @@ export function cosmicDragon(){
     particles[k+m]=mix(q1,q2,w);
    }
    const light=.62+.38*shade, glow=audio?.energy??0, hue=clamp(.15+.65*shade+.18*Math.sin(clock*.6-u*3.6));
-   particles[k+3]=mix(.26,1,hue)*light;particles[k+4]=mix(.92,.80,hue)*light;particles[k+5]=mix(.95,.38,hue)*light;
-   particles[k+6]=.9+shade*1.25;particles[k+7]=opacity*(.62+.38*shade)*(1+.12*glow);particles[k+8]=31;
+   let pulse=0;
+   for(const hit of impacts){const age=clock-hit.born;pulse=Math.max(pulse,Math.exp(-age*3.6)*Math.exp(-Math.pow((Math.abs(u-hit.u)-age*.40)/(.14+age*.08),2)));}
+   particles[k+3]=mix(mix(.26,1,hue)*light,1,pulse*.68);particles[k+4]=mix(mix(.92,.80,hue)*light,1,pulse*.60);particles[k+5]=mix(mix(.95,.38,hue)*light,.90,pulse*.72);
+   particles[k+6]=.9+shade*1.25+pulse*.45;particles[k+7]=opacity*(.62+.38*shade)*(1+.12*glow+.22*pulse);particles[k+8]=31;
   }
   return particles;
  }
- return {draw,setModel(model){rig=bindDragon(model);},get ready(){return !!rig;},get touches(){return touches;},
-  stats(){return {active,head:head.slice(),tail:spine.at(-1).p.slice(),distance,journeys,touches,bodyLength,spine:spine.map(f=>f.p.slice())};}};
+ return {draw,interact,hitTest,setModel(model){rig=bindDragon(model);},get ready(){return !!rig;},get touches(){return touches;},
+  stats(){return {active,head:head.slice(),tail:spine.at(-1).p.slice(),distance,journeys,touches,reaction:retreatTime,impactSerial,bodyLength,spine:spine.map(f=>f.p.slice())};}};
 }
