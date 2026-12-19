@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {receiveDragon,receiveShip} from '../nemix-planet/cosmic-models.mjs';
-import {GALAXY_GROUPS,groupBodies,galaxyGroupPoints,dragonGuardian} from '../nemix-planet/galaxy-group.mjs';
+import {GALAXY_GROUPS,groupBodies,galaxyGroupPoints} from '../nemix-planet/galaxy-group.mjs';
+import {cosmicDragon,bindDragon} from '../nemix-planet/cosmic-dragon.mjs';
 import {cosmicCamera,splitJourney,scrollFor,GALAXY_STOP,systemCenters} from '../nemix-planet/cosmos.mjs';
 import {cameraPoint,lens} from '../nemix-planet/space.mjs';
 import {cosmicWave} from '../nemix-planet/resonance.mjs';
@@ -22,20 +23,49 @@ test('group adds a continuous scroll segment and fits the five new galaxy center
   for(const g of GALAXY_GROUPS){const [x,y,z]=cameraPoint(g.p,c);assert(z>0&&Math.abs(x)<.93&&Math.abs(y)<.93,g.id+': '+[x,y,z]);}
  }
 });
-test('real mesh samples have depth, assemble progressively and permit touch steering',async()=>{
+test('real mesh samples have depth and a separate continuous living dragon',async()=>{
  const model=await receiveDragon(request),ship=await receiveShip(request);
  assert.equal(model.length,12000*4);assert.equal(ship.length,1800*4);
  for(const mesh of [model,ship])for(let k=0;k<3;k++){
   let min=Infinity,max=-Infinity;for(let i=k;i<mesh.length;i+=4){min=Math.min(min,mesh[i]);max=Math.max(max,mesh[i]);}
   assert(max-min>.25);
  }
- const g=dragonGuardian(),cam=cosmicCamera(lens(1,.562,view),1,0,.562,view,null,0,1);
- g.setModel(model);assert.equal(g.draw(0,0,cam,null).length,0);
- const start=g.draw(.1,.2,cam,null,'mobile').slice(),finish=g.draw(.2,1,cam,null,'mobile').slice();
- assert.equal(finish.length,9000*9);assert(finish.every(Number.isFinite));assert.notDeepEqual(start,finish);
- const center=[0,0,0];for(let i=0;i<finish.length;i+=9)for(let k=0;k<3;k++)center[k]+=finish[i+k]/9000;
- const [x,y]=cameraPoint(center,cam);for(let i=0;i<20;i++)g.draw(.25+i*.05,1,cam,{x:x+.03,y,t:.25,strength:1},'mobile');
- assert(g.touches>0);
+ const rig=bindDragon(model);
+ assert(rig.every(Number.isFinite));
+ assert(rig.some((v,i)=>i%6===0&&v===0)&&rig.some((v,i)=>i%6===0&&v===1));
+ const g=cosmicDragon(),cam=cosmicCamera(lens(1,.562,view),1,0,.562,view,null,0,1);
+ g.setModel(model);
+ assert.equal(g.draw(0,.8,0,cam,null).length,0);
+ const edge=g.draw(.05,1,.04,cam,null,'mobile').slice(),entry=g.draw(.10,1,.25,cam,null,'mobile').slice();
+ assert.equal(edge.length,9000*9);assert.equal(entry.length,9000*9);
+ assert(edge.every(Number.isFinite)&&entry.every(Number.isFinite));
+ assert(entry[7]>edge[7]*3);
+ const before=g.stats();
+ for(let i=0;i<60;i++)g.draw(.15+i*.05,1,1,cam,null,'mobile');
+ const after=g.stats();assert(after.distance>700);
+ assert(Math.hypot(...after.head.map((v,i)=>v-before.head[i]))>450);
+ // Head movement precedes tail movement, and the surface stays attached to a
+ // bounded, spatially continuous body instead of dissolving into stars.
+ const length=after.spine.slice(1).reduce((s,p,i)=>s+Math.hypot(...p.map((v,j)=>v-after.spine[i][j])),0);
+ assert(length>after.bodyLength*.87&&length<after.bodyLength*1.35);
+ for(let i=1;i<after.spine.length;i++)assert(Math.hypot(...after.spine[i].map((v,j)=>v-after.spine[i-1][j]))<after.bodyLength/20);
+ const fixed=g.draw(3.10,1,1,cam,null,'mobile').slice();
+ const cam2=cosmicCamera(lens(1,1.6,view),1,3.10,1.6,view,null,0,.7);
+ assert.deepEqual(g.draw(3.10,1,1,cam2,null,'mobile'),fixed);
+ const old=g.stats().distance;g.draw(3.20,.5,0,cam,null,'mobile');
+ assert(g.stats().distance>old);assert.equal(g.draw(3.20,.5,0,cam,null).length,0);
+});
+test('dragon chooses new spatial goals and touch alters the subsequent head route',async()=>{
+ const model=await receiveDragon(request),a=cosmicDragon(),b=cosmicDragon();
+ a.setModel(model);b.setModel(model);
+ const cam=cosmicCamera(lens(1,.562,view),1,0,.562,view,null,0,1);
+ for(let i=0;i<40;i++){const t=i*.05;a.draw(t,1,1,cam,null,'portable');b.draw(t,1,1,cam,null,'portable');}
+ const [x,y]=cameraPoint(a.stats().spine[12],cam);
+ for(let i=40;i<100;i++){const t=i*.05;a.draw(t,1,1,cam,{x:x+.03,y,t:2,strength:1},'portable');b.draw(t,1,1,cam,null,'portable');}
+ assert(a.touches>0);assert(Math.hypot(...a.stats().head.map((v,i)=>v-b.stats().head[i]))>30);
+ let previous=a.stats().distance;
+ for(let i=100;i<500;i++){a.draw(i*.05,1,1,cam,null,'portable');assert(a.stats().distance>=previous);previous=a.stats().distance;}
+ assert(a.stats().journeys>=2);
 });
 test('all additional galaxies contain spatial particles and receive measured waveform displacement',()=>{
  const a=galaxyGroupPoints('portable'),b=galaxyGroupPoints('full'),neighbors=groupBodies();

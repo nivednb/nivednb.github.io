@@ -60,9 +60,9 @@ void main(){
   bool neighbor=layer>=40.&&layer<45.;
   bool guardian=layer==31.;
   bool craft=layer==25.||layer==26.||layer==30.;
-  bool groupLayer=neighbor||guardian||layer==30.;
+  bool groupLayer=neighbor||layer==30.;
   bool galactic=layer<9.5||(layer>14.5&&layer<15.5)||layer==17.||layer==19.||layer==26.||layer==28.;
-  float fade=groupLayer?groupFade:galactic?cosmic.z:cosmic.y;
+  float fade=guardian?1.:groupLayer?groupFade:galactic?cosmic.z:cosmic.y;
   if(layer==19.||layer==28.)fade*=smoothstep(.20,.68,cosmic.z);
   vec3 q=p;
   if(weather){
@@ -118,7 +118,7 @@ void main(){
   }
   float level=attr.y*fade;
   float sz=attr.x;
-  if(guardian){sz*=1.30;}
+  if(guardian){sz*=clamp(3800./max(100.,z),.92,1.35);}
   else if(neighbor){sz*=1.04;level*=.88+.12*sin(dot(p,vec3(.317,.131,.173))+time*.62);}
   else if(weather){sz*=1.33;level*=.82+.18*sin(time*.8+dot(p,vec3(.11,.065,.09))/(layer==19.?14.:1.));}
   else if(craft){sz*=1.20;}
@@ -321,8 +321,8 @@ function software(canvas,ctx,base){
    if(!data||(fade>=0&&fade<.001))return;
    for(let i=0;i<data.length;i+=stride){
     const l=data[i+8];let x=data[i],y=data[i+1],z=data[i+2];
-    const galactic=l===9||l===15||l===17||l===19||l===26||l===28,weather=l===18||l===19,craft=l===25||l===26||l===30,neighbor=l>=40&&l<45,guardian=l===31,groupLayer=neighbor||guardian||l===30;
-    let level=data[i+7]*(fade<0?(groupLayer?(fades.group??0):galactic?fades.galaxy:fades.system):fade),sz=data[i+6];
+    const galactic=l===9||l===15||l===17||l===19||l===26||l===28,weather=l===18||l===19,craft=l===25||l===26||l===30,neighbor=l>=40&&l<45,guardian=l===31,groupLayer=neighbor||l===30;
+    let level=data[i+7]*(fade<0?(guardian?1:groupLayer?(fades.group??0):galactic?fades.galaxy:fades.system):fade),sz=data[i+6];
     if(l===19||l===28)level*=smooth(.20,.68,fades.galaxy);
     if(level<.004)continue;
     if(weather){
@@ -343,7 +343,7 @@ function software(canvas,ctx,base){
     let u=(X*c.right[0]+Y*c.right[1]+Z*c.right[2])*c.fx/depth,v=(X*c.up[0]+Y*c.up[1]+Z*c.up[2])*c.fy/depth+c.center;
     if(!craft&&!guardian){cosmicBrush(u,v,aspect,brush,t,l,touch);u+=touch[0];v+=touch[1];}
     if(Math.abs(u)>1.03||Math.abs(v)>1.03)continue;
-    sz*=guardian?1.30:neighbor?1.04:weather?1.33:craft?1.20:(l===16||l===17)?1.24*Math.max(.90,Math.min(2.1,(l===17?1500:115)/Math.max(5,depth))):(l===9||l===15||l===28)?Math.max(.68,Math.min(2.1,1700/Math.max(100,depth))):l===12?.82:l===13?1.35:Math.max(.88,Math.min(2.6,122/Math.max(8,depth)));
+    sz*=guardian?Math.max(.92,Math.min(1.35,3800/Math.max(100,depth))):neighbor?1.04:weather?1.33:craft?1.20:(l===16||l===17)?1.24*Math.max(.90,Math.min(2.1,(l===17?1500:115)/Math.max(5,depth))):(l===9||l===15||l===28)?Math.max(.68,Math.min(2.1,1700/Math.max(100,depth))):l===12?.82:l===13?1.35:Math.max(.88,Math.min(2.6,122/Math.max(8,depth)));
     sz*=pixelRatio;
     const px=Math.round((u*.5+.5)*w),py=Math.round((.5-v*.5)*h),amount=level*Math.min(255,154+51*sz);
     const f=audio.energy*Math.min(1,Math.abs(pressure)*2.1)*.52,tint=pressure>0?[.63,1,.92]:[.61,.55,1];

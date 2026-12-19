@@ -1,4 +1,5 @@
-import {dragonGuardian,galaxyGroupPoints,groupBodies} from './galaxy-group.mjs?v=group1';
+import {galaxyGroupPoints,groupBodies} from './galaxy-group.mjs?v=dragonlife2';
+import {cosmicDragon} from './cosmic-dragon.mjs?v=dragonlife2';
 import {receiveDragon,receiveShip} from './cosmic-models.mjs?v=group1';
 import {cosmicWeather,companionPoints} from './cosmic-weather.mjs?v=frontier2';
 import {stellarExpansion} from './stellar-expansion.mjs?v=group1';
@@ -9,7 +10,7 @@ import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
 import {landscape,interspace,resonantInterior,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=life3';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=group1';
+import {renderer} from './renderer.mjs?v=dragonlife2';
 import {aurora,ecology,receiveFauna} from './ecology.mjs?v=cosmiclife2';
 import {listening,silentField,testInput} from './listening.mjs?v=life3';
 
@@ -26,7 +27,7 @@ const params=new URLSearchParams(location.search);
 const planetOnly=params.get('scope')==='planet';
 if(planetOnly)page.classList.add('planet-only');
 let environment=null,expeditionClock=0,groupMesh=null;
-const neighbors=groupBodies(),guardian=dragonGuardian();
+const neighbors=groupBodies(),dragonLife=cosmicDragon();
 let groupAxis={value:0,velocity:0},outerAxis={value:0,velocity:0},focusAxis={value:0,velocity:0},focus=null,focusAim=null,cosmicWorld=null,cosmicQuality=null,outerGoal=0;
 const scaleNav=el('scale-nav'),worldNav=el('world-nav'),homeBeacon=el('home-beacon');
 homeBeacon.addEventListener('click',()=>chooseScale('system'));
@@ -50,7 +51,7 @@ worldNav.addEventListener('click',e=>{const b=e.target.closest('button[data-worl
 const cssSize={w:0,h:0,ratio:1};
 const simulation=city(),navigatorModel=navigation(),warp=makeWarp(),expansion=stellarExpansion();
 scene.dataset.dragonState='loading';scene.dataset.shipState='loading';
-receiveDragon().then(m=>{guardian.setModel(m);scene.dataset.dragonState='ready';},()=>{scene.dataset.dragonState='unavailable';});
+receiveDragon().then(m=>{dragonLife.setModel(m);scene.dataset.dragonState='ready';},()=>{scene.dataset.dragonState='unavailable';});
 receiveShip().then(m=>{expansion.setShip(m);scene.dataset.shipState='ready';},()=>{scene.dataset.shipState='unavailable';});
 const petals=lotus();
 const join=(a,b)=>{const all=new Float32Array(a.length+b.length);all.set(a);all.set(b,a.length);return all;};
@@ -136,7 +137,7 @@ const stories=[
  ['03 / CIVILIZATION','Nemix','Follow the couriers. They’re carrying the light out of the basin, one delivery at a time.','SCROLL BEYOND THE PLANET','IN ORBIT'],
  ['04 / STAR SYSTEM','The frontier','Five worlds share a star. Pioneers ferry materials and establish new outposts.','EXPLORE THE WORLDS','LOCAL SYSTEM'],
  ['05 / GALAXY','Nemix galaxy','Pioneers carry the civilization to distant stars and neighbouring galaxies.','SCROLL TO THE GALAXIES','GALACTIC VIEW'],
- ['06 / GALAXY GROUP','The celestial dragon','Beyond Nemix, galaxies emerge from the dark. A guardian takes form among them.','SCROLL BACK TO RETURN','GALAXY GROUP']
+ ['06 / GALAXY GROUP','Beyond Nemix','Galaxies beyond our own, with wandering creatures and expeditions crossing the dark.','SCROLL BACK TO RETURN','GALAXY GROUP']
 ];
 function labels(p,outer=0,group=0){
  const phase=group>.21?5:outer>.64?4:outer>.12?3:p>.67?2:p>0?1:0;
@@ -357,7 +358,7 @@ function render(now){
  }
  const creatures=wildlife.draw(time,fades.local<.001?'hidden':rendererState.mode==='canvas'?'portable':small?'mobile':'full',{camera,brush:fades.local>.5?brush:null});
  const wideFauna=outerLife.draw(time,camera,brush,outerAxis.value,focus,focusAxis.value,cosmicQ,centers);
- const dragon=guardian.draw(time,groupAxis.value,camera,brush,cosmicQ,audio);
+ const dragon=dragonLife.draw(time,outerAxis.value,groupAxis.value,camera,brush,cosmicQ,audio);
  if(cosmicBatch){cosmicBatch.fauna=wideFauna;cosmicBatch.dragon=dragon;}
  const living=join(ready?moving:join(moving,genesisProgress()),creatures);
  rendererState.draw(camera,time,brush,living,cssSize.ratio,cityWithPetals,audio,cosmicBatch);
@@ -382,7 +383,8 @@ function render(now){
   const life=wildlife.life?.stats();if(life){scene.dataset.fishCaught=life.caught;scene.dataset.predatorChases=life.chasing;scene.dataset.fishPanicked=life.panicked;scene.dataset.fishTouches=life.disturbances;}
   scene.dataset.outer=outerAxis.value.toFixed(3);
   scene.dataset.group=groupAxis.value.toFixed(3);scene.dataset.groupParticles=cosmicBatch?.group?.length/9||0;
-  scene.dataset.dragonParticles=dragon.length/9;scene.dataset.dragonTouches=guardian.touches;
+  scene.dataset.dragonParticles=dragon.length/9;scene.dataset.dragonTouches=dragonLife.touches;
+  const ds=dragonLife.stats();scene.dataset.dragonDistance=ds.distance.toFixed(1);scene.dataset.dragonJourneys=ds.journeys;scene.dataset.dragonHead=ds.head.map(v=>v.toFixed(1)).join(',');
   scene.dataset.localOpacity=fades.local.toFixed(3);scene.dataset.systemOpacity=fades.system.toFixed(3);scene.dataset.galaxyOpacity=fades.galaxy.toFixed(3);
   scene.dataset.galaxyParticles=cosmicBatch?cosmicBatch.galaxy.length/9:0;scene.dataset.systemParticles=cosmicBatch?cosmicBatch.system.length/9:0;
   const ecologyStats=outerLife.stats;
