@@ -145,14 +145,14 @@ export function cosmos(quality='full'){
   if(size!==buffer.length)buffer=new Float32Array(size);
   priorFocus=focus;
   let k=0;
-  function putShape(src,p,angle,light=1){
+  function putShape(src,p,angle,light=1,material=null){
    const c=Math.cos(angle),s=Math.sin(angle);
    for(let j=0;j<src.length;j+=9){buffer[k++]=p[0]+src[j]*c-src[j+2]*s;buffer[k++]=p[1]+src[j+1];buffer[k++]=p[2]+src[j]*s+src[j+2]*c;
-    for(let i=3;i<9;i++)buffer[k++]=src[j+i]*(i===7?light:1);}
+    for(let i=3;i<9;i++)buffer[k++]=i===8&&material!==null?material:src[j+i]*(i===7?light:1);}
   }
   putShape(sun,current.sun,t*.15);
   for(let i=0;i<worlds.length;i++){
-   const a=current.planets[i];putShape(i===index?detail.get(focus):shapes[i],a.p,t*(.075+i*.015),a.kind==='home'?1.0:1);
+   const a=current.planets[i];putShape(i===index?detail.get(focus):shapes[i],a.p,t*(.075+i*.015),1,20+i);
    // Sparse dust travels in the orbital plane; a real projected curve rather than UI rings.
    for(let j=0;j<trailCount;j++){
     const theta=j/trailCount*TAU+t*.022,delta=gauss(j,i+510)*.11;

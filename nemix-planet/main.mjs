@@ -1,13 +1,15 @@
+import {cosmicLife} from './cosmic-life.mjs?v=cosmiclife2';
+import {bodiesFor} from './resonance.mjs?v=cosmiclife2';
 import {navigation,geometry,follow} from './navigation.mjs?v=stretch8';
 import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
 import {landscape,interspace,resonantInterior,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=life3';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=cosmos1';
-import {aurora,ecology,receiveFauna} from './ecology.mjs?v=cosmos1';
+import {renderer} from './renderer.mjs?v=cosmiclife2';
+import {aurora,ecology,receiveFauna} from './ecology.mjs?v=cosmiclife2';
 import {listening,silentField,testInput} from './listening.mjs?v=life3';
 
-import {cosmos,cosmicCamera,splitJourney,scrollFor,worlds,systemCenters,SYSTEM_STOP} from './cosmos.mjs?v=cosmos1';
+import {cosmos,cosmicCamera,splitJourney,scrollFor,worlds,systemCenters,SYSTEM_STOP} from './cosmos.mjs?v=cosmiclife2';
 
 const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
@@ -49,9 +51,9 @@ const auroraFull=aurora(small?3200:5800),auroraPortable=aurora(small?1300:1900);
 const interiorFull=resonantInterior(small?4200:7400),interiorPortable=resonantInterior(small?2400:3600);
 const full=join(join(join(join(sky,spawnWarp(small?1320:2110)),landscape(small?16100:28700)),auroraFull),interiorFull);
 const portable=join(join(join(join(portableSky,spawnWarp(small?690:910)),landscape(small?5900:7600)),auroraPortable),interiorPortable);
-const wildlife=ecology();
+const wildlife=ecology(),outerLife=cosmicLife();
 scene.dataset.faunaState='loading';
-receiveFauna().then(models=>{wildlife.setModels(models);scene.dataset.faunaState='ready';},()=>{scene.dataset.faunaState='unavailable';});
+receiveFauna().then(models=>{wildlife.setModels(models);outerLife.setModels(models);scene.dataset.faunaState='ready';},()=>{scene.dataset.faunaState='unavailable';});
 const mic=el('mic'),micStatus=el('mic-status'),meter=mic.querySelector('i');
 const testing=params.get('soundtest')==='1',testField=silentField(),testPCM=new Float32Array(2048);
 let testOn=testing,audioClock=0;
@@ -310,11 +312,13 @@ function render(now){
  const baseCamera=lens(view.progress,aspect,view,reduced.matches);
  camera=cosmicCamera(baseCamera,outerAxis.value,time,aspect,view,focusAim,clamp(focusAxis.value));
  const fades=camera.cosmos;
+ const cosmicQ=rendererState.mode==='canvas'?'portable':small?'mobile':'full';
+ const centers=systemCenters(time);
  let cosmicBatch=null;
  if(fades.system>.001||fades.galaxy>.001){
-  const q=rendererState.mode==='canvas'?'portable':small?'mobile':'full';
+  const q=cosmicQ;
   if(!cosmicWorld||cosmicQuality!==q){cosmicQuality=q;cosmicWorld=cosmos(q);}
-  cosmicBatch={galaxy:cosmicWorld.galaxy,system:fades.system>.001?cosmicWorld.draw(time,focus):new Float32Array(0)};
+  cosmicBatch={galaxy:cosmicWorld.galaxy,system:fades.system>.001?cosmicWorld.draw(time,focus):new Float32Array(0),bodies:bodiesFor(centers)};
  }
  camera.flow=warp(camera,dt*.001,reduced.matches);
  camera.rush=camera.flow.energy*(1-camera.outward);
@@ -336,6 +340,8 @@ function render(now){
   mic.title=!sound.running?'Audio paused by browser; tap twice to restart.':audio.rms>.0007?'Microphone signal detected; tap to stop.':'No microphone signal detected; tap to stop.';
  }
  const creatures=wildlife.draw(time,fades.local<.001?'hidden':rendererState.mode==='canvas'?'portable':small?'mobile':'full',{camera,brush:fades.local>.5?brush:null});
+ const wideFauna=outerLife.draw(time,camera,brush,outerAxis.value,focus,focusAxis.value,cosmicQ,centers);
+ if(cosmicBatch)cosmicBatch.fauna=wideFauna;
  const living=join(ready?moving:join(moving,genesisProgress()),creatures);
  rendererState.draw(camera,time,brush,living,cssSize.ratio,cityWithPetals,audio,cosmicBatch);
  labels(ready?raw:0,outerAxis.value);
@@ -360,6 +366,9 @@ function render(now){
   scene.dataset.outer=outerAxis.value.toFixed(3);
   scene.dataset.localOpacity=fades.local.toFixed(3);scene.dataset.systemOpacity=fades.system.toFixed(3);scene.dataset.galaxyOpacity=fades.galaxy.toFixed(3);
   scene.dataset.galaxyParticles=cosmicBatch?cosmicBatch.galaxy.length/9:0;scene.dataset.systemParticles=cosmicBatch?cosmicBatch.system.length/9:0;
+  const ecologyStats=outerLife.stats;
+  scene.dataset.systemFaunaParticles=ecologyStats.systemCount??0;scene.dataset.galaxyFaunaParticles=ecologyStats.galaxyCount??0;
+  scene.dataset.cosmicFishTouches=ecologyStats.touches??0;scene.dataset.cosmicFishCaught=ecologyStats.caught??0;scene.dataset.cosmicFishPanicked=ecologyStats.panicked??0;scene.dataset.cosmicPredatorChases=ecologyStats.chasing??0;
   scene.dataset.focusWorld=focus??'';
   scene.dataset.skyParticles=rendererState.mode==='webgl'?sky.length/9:portableSky.length/9;
   scene.dataset.relays=simulation.remote.sites.filter(s=>s.stage===3).length;

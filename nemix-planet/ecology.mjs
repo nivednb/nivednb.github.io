@@ -1,4 +1,4 @@
-import {habitat} from './swarm.mjs?v=life3';
+import {habitat} from './swarm.mjs?v=cosmiclife2';
 import {R,TAU,clamp,smooth,mix,rnd,point,unit,cross,sub,dot} from './space.mjs?v=stretch8';
 
 export const FAUNA_COUNT=3, SAMPLES=3600;
@@ -89,12 +89,14 @@ export function ecology(){
   get life(){return life},
   draw(t,quality,interaction=null){
    if(!life){life=habitat(animals,roam,t);last=t;}
-   let elapsed=Math.min(.35,Math.max(0,t-last));last=t;
-   while(elapsed>1e-6){const dt=Math.min(.033,elapsed);elapsed-=dt;life.step(dt,t-elapsed,interaction?.camera,interaction?.brush);}
+   let elapsed=Math.min(.35,Math.max(0,t-last));
+   if(quality==='hidden'&&interaction?.coarse&&elapsed<.12)return new Float32Array(0);
+   last=t;
+   while(elapsed>1e-6){const dt=Math.min(quality==='hidden'&&interaction?.coarse ? .065 : .033,elapsed);elapsed-=dt;life.step(dt,t-elapsed,interaction?.camera,interaction?.brush,interaction?.obstacles);}
    if(quality==='hidden')return new Float32Array(0);
-   const per=quality==='full'?2250:quality==='mobile'?1280:680;
+   const per=quality==='full'?2250:quality==='mobile'?1280:quality==='cosmic-full'?1050:quality==='cosmic-mobile'?740:quality==='cosmic-portable'?450:680;
    const schoolCount=24;
-   const schoolPoints=quality==='full'?180:quality==='mobile'?95:65;
+   const schoolPoints=quality==='full'?180:quality==='mobile'?95:quality==='cosmic-full'?80:quality==='cosmic-mobile'?64:quality==='cosmic-portable'?38:65;
    const total=shapes?animals.length*per+schoolCount*schoolPoints:0;
    if(buffer.length!==total*9)buffer=new Float32Array(total*9);
    if(!shapes)return buffer;

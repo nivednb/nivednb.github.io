@@ -29,17 +29,19 @@ export function habitat(animals,roam,t0=0){
   const fall=(1-d/radius)**1.5*Math.exp(-Math.max(0,t-brush.t)*2.3)*brush.strength;
   return mul(norm,(attract?-1.35:5.8)*fall);
  }
- function integrate(agent,force,dt,speed,acc,margin){
+ function integrate(agent,force,dt,speed,acc,margin,obstacles){
   const n=unit(agent.p),r=length(agent.p),safe=R+margin;
   if(r<safe+1)force=add(force,mul(n,Math.max(0,1-(r-safe))*5));
   if(r>14.8)force=add(force,mul(n,-(r-14.8)*2));
+  for(const o of obstacles){const delta=sub(agent.p,o.p),d=length(delta),limit=o.r+margin;if(d<limit+.85)force=add(force,mul(unit(delta),Math.max(0,limit+.85-d)*6));}
   agent.v=cap(add(agent.v,mul(cap(force,acc),dt)),speed);
   agent.p=add(agent.p,mul(agent.v,dt));
   const rr=length(agent.p);
   if(rr<safe){const n=unit(agent.p);agent.p=mul(n,safe);const d=dot(agent.v,n);if(d<0)agent.v=sub(agent.v,mul(n,d));}
+  for(const o of obstacles){const delta=sub(agent.p,o.p),d=length(delta),limit=o.r+margin;if(d<limit){const n=d>.00001?mul(delta,1/d):[1,0,0];agent.p=add(o.p,mul(n,limit));const v=dot(agent.v,n);if(v<0)agent.v=sub(agent.v,mul(n,v));}}
   if(length(agent.v)>.08)agent.f=unit(add(mul(agent.f,Math.exp(-dt*7)),mul(unit(agent.v),1-Math.exp(-dt*7))));
  }
- function step(dt,t,camera,brush){
+ function step(dt,t,camera,brush,obstacles=[]){
   if(dt<=0)return;
   // Hunters select reachable live prey; predictive pursuit with finite speed and cooldown.
   for(const s of large){
@@ -58,7 +60,7 @@ export function habitat(animals,roam,t0=0){
    const touch=touchForce(s,camera,brush,t,!shark);
    force=add(force,mul(touch,shark?.83:.55));
    for(const other of large)if(other!==s){const delta=sub(s.p,other.p),d=length(delta);if(d<1.0+s.a.scale*.4)force=add(force,mul(unit(delta),1.7*(1-d/(1.0+s.a.scale*.4))));}
-   integrate(s,force,dt,max+(length(touch)>.2?.45:0),shark?4.7:1.9,s.a.scale*1.12+.25);
+   integrate(s,force,dt,max+(length(touch)>.2?.45:0),shark?4.7:1.9,s.a.scale*1.12+.25,obstacles);
    if(s.hunt){
     const nose=add(s.p,mul(s.f,s.a.scale*.65));
     if(distance(nose,s.hunt.p)<.37+s.a.scale*.12||distance(s.p,s.hunt.p)<.30){
@@ -94,7 +96,7 @@ export function habitat(animals,roam,t0=0){
    const touch=touchForce(f,camera,brush,t);
    if(length(touch)>.12){threat=Math.max(threat,Math.min(1,length(touch)/2));force=add(force,mul(touch,1.4));disturbances++;}
    f.panic=Math.max(threat,f.panic*Math.exp(-dt*1.55));
-   integrate(f,force,dt,.98+1.05*f.panic,6.6,.37);
+   integrate(f,force,dt,.98+1.05*f.panic,6.6,.37,obstacles);
   }
  }
  const stats=()=>({caught,chasing:large.filter(s=>s.hunt).length,panicked:fish.filter(f=>!f.deadUntil&&f.panic>.1).length,disturbances,alive:fish.filter(f=>!f.deadUntil).length});
