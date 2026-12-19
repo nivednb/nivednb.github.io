@@ -1,11 +1,11 @@
 import {navigation,geometry} from './navigation.mjs?v=stretch8';
 import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
-import {landscape,interspace,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=stretch8';
+import {landscape,interspace,resonantInterior,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=habitat2';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=ecology1';
-import {aurora,ecology,receiveFauna} from './ecology.mjs?v=ecology1';
-import {listening} from './listening.mjs?v=ecology1';
+import {renderer} from './renderer.mjs?v=habitat2';
+import {aurora,ecology,receiveFauna} from './ecology.mjs?v=habitat2';
+import {listening} from './listening.mjs?v=habitat2';
 
 const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
@@ -22,8 +22,9 @@ const join=(a,b)=>{const all=new Float32Array(a.length+b.length);all.set(a);all.
 const sky=interspace(small?3300:4700);
 const portableSky=interspace(small?1650:2250);
 const auroraFull=aurora(small?3200:5800),auroraPortable=aurora(small?1300:1900);
-const full=join(join(join(sky,spawnWarp(small?1320:2110)),landscape(small?16100:28700)),auroraFull);
-const portable=join(join(join(portableSky,spawnWarp(small?690:910)),landscape(small?5900:7600)),auroraPortable);
+const interiorFull=resonantInterior(small?4200:7400),interiorPortable=resonantInterior(small?2400:3600);
+const full=join(join(join(join(sky,spawnWarp(small?1320:2110)),landscape(small?16100:28700)),auroraFull),interiorFull);
+const portable=join(join(join(join(portableSky,spawnWarp(small?690:910)),landscape(small?5900:7600)),auroraPortable),interiorPortable);
 const wildlife=ecology();
 scene.dataset.faunaState='loading';
 receiveFauna().then(models=>{wildlife.setModels(models);scene.dataset.faunaState='ready';},()=>{scene.dataset.faunaState='unavailable';});
@@ -268,6 +269,7 @@ function render(now){
   scene.dataset.localMissions=simulation.remote.localMissions;
   scene.dataset.faunaParticles=creatures.length/9;
   scene.dataset.auroraParticles=(rendererState.mode==='webgl'?auroraFull:auroraPortable).length/9;
+  scene.dataset.resonantInterior=(rendererState.mode==='webgl'?interiorFull:interiorPortable).length/9;
   scene.dataset.soundEnergy=audio.energy.toFixed(3);
   scene.dataset.soundPeak=audio.peak.toFixed(3);
   scene.dataset.skyParticles=rendererState.mode==='webgl'?sky.length/9:portableSky.length/9;

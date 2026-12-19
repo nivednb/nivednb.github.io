@@ -1,4 +1,4 @@
-import {R,TAU,clamp,smooth,mix,rnd,surface,point,unit,cross,sub} from './space.mjs?v=stretch8';
+import {R,TAU,clamp,smooth,mix,rnd,point,unit,cross,sub,dot} from './space.mjs?v=stretch8';
 
 export const FAUNA_COUNT=3, SAMPLES=3600;
 export function unpackFauna(buffer){
@@ -34,20 +34,35 @@ export function aurora(count){
  }
  return new Float32Array(out);
 }
+// A persistent Cartesian habitat, including the open space well beyond the
+// planet. The paths move through three independent axes at different rates;
+// none is a longitude/orbital loop, and none depends on the viewer or scroll.
 const animals=[
- {model:0,arc:1.55,phase:.42,speed:.19,alt:.72,scale:.66,color:[.35,.83,1],kind:'shark'},
- {model:1,arc:3.85,phase:2.55,speed:-.115,alt:.86,scale:.80,color:[.39,1,.81],kind:'shark'},
- {model:2,arc:1.33,phase:3.50,speed:.072,alt:.91,scale:.35,color:[.78,.53,1],kind:'jelly'},
- {model:2,arc:3.58,phase:-.90,speed:-.055,alt:1.08,scale:.43,color:[.59,.68,1],kind:'jelly'}
+ {model:0,origin:[3.0,4.0,2.0],span:[2.8,1.3,3.8],speed:.21,phase:.35,scale:.98,color:[.35,.86,1],kind:'shark'},
+ {model:1,origin:[-4.8,2.2,-1.7],span:[3.1,2.8,3.7],speed:.155,phase:2.55,scale:1.13,color:[.36,1,.80],kind:'shark'},
+ {model:2,origin:[-1.6,4.8,-.4],span:[1.6,1.1,2.5],speed:.15,phase:3.50,scale:.53,color:[.82,.58,1],kind:'jelly'},
+ {model:2,origin:[5.6,1.7,-3.6],span:[2.6,3.2,2.4],speed:.118,phase:-.90,scale:.71,color:[.61,.74,1],kind:'jelly'},
+ {model:0,origin:[7.8,-1.3,2.2],span:[3.9,3.2,4.4],speed:.15,phase:1.8,scale:1.43,color:[.48,.67,1],kind:'shark'},
+ {model:2,origin:[-6.1,-.4,-5.5],span:[2.6,3.5,2.6],speed:.10,phase:1.1,scale:.78,color:[.74,.47,.98],kind:'jelly'},
+ {model:1,origin:[1.35,4.85,.75],span:[1.7,.76,1.12],speed:.18,phase:3.14,scale:.38,color:[.41,.94,1],kind:'shark'},
+ {model:2,origin:[-1.6,-5.7,5.1],span:[2.5,2.1,2.7],speed:.13,phase:.1,scale:.85,color:[.58,.65,1],kind:'jelly'}
 ];
-// These routes are world-space geodesic loops, never screen-space paths.
-function center(a,t,offset=0){
- const angle=a.phase+t*a.speed+offset;
- const radius=a.arc+.19*Math.sin(t*.21+a.phase*2);
- return surface(radius*Math.cos(angle),radius*Math.sin(angle),a.alt+.12*Math.sin(t*.63+a.phase)+.045*Math.sin(angle*5));
+export const animalCount=animals.length;
+export function roam(a,t){
+ const u=t*a.speed, f=a.phase, v=a.origin.map((o,i)=>{
+  const k=[1, .73, 1.31][i],phase=f+[0,1.75,3.4][i];
+  return o+a.span[i]*(.78*Math.sin(u*k+phase)+.22*Math.sin(u*.39+phase*1.6));
+ });
+ // Soft exclusion volume, not a radius constraint: remain in free space.
+ const rad=Math.hypot(...v),safe=R+a.scale*1.08+.22;
+ if(rad<safe+.7){const n=unit(v),d=rad-safe;const level=d<=-.7?safe:safe+(d+.7)**2/2.8;return n.map(v=>v*level);}
+ return v;
 }
+export function animalCenters(t){return animals.map(a=>roam(a,t));}
 function basis(a,t){
- const p=center(a,t),f=unit(sub(center(a,t+.018),p)),u=unit(p),r=unit(cross(u,f)),v=cross(f,r);
+ const p=roam(a,t),f=unit(sub(roam(a,t+.025),roam(a,t-.025)));
+ let u=[0,1,0];if(Math.abs(dot(u,f))>.93)u=[0,0,1];
+ const r=unit(cross(u,f)),v=cross(f,r);
  return {p,f,r,v};
 }
 function write(out,k,x,y,z,red,green,blue,size,alpha){
@@ -71,9 +86,9 @@ export function ecology(){
   setModels(b){shapes=b},
   get ready(){return !!shapes},
   draw(t,quality,quiet=false){
-   const per=quality==='full'?SAMPLES:quality==='mobile'?1800:720;
-   const schoolCount=quality==='full'?11:quality==='mobile'?8:5;
-   const schoolPoints=quality==='full'?180:quality==='mobile'?100:66;
+   const per=quality==='full'?2250:quality==='mobile'?1280:680;
+   const schoolCount=quality==='full'?24:quality==='mobile'?16:12;
+   const schoolPoints=quality==='full'?180:quality==='mobile'?110:75;
    const total=shapes?animals.length*per+schoolCount*schoolPoints:0;
    if(buffer.length!==total*9)buffer=new Float32Array(total*9);
    if(!shapes)return buffer;
@@ -90,7 +105,7 @@ export function ecology(){
       x+=.24*rear**2*Math.sin(z*5.2-t*4.8+a.phase);
       y+=.033*rear*Math.sin(z*5.2-t*4.8+a.phase+.7);
      }else{
-      // Bell contraction and lagging tentacles; local y is radial to planet.
+      // Bell contraction and lagging tentacles; local y follows the body orientation.
       const bell=smooth((y+.03)/.73),pulse=.5+.5*Math.sin(t*2.06+a.phase);
       x*=1-.14*pulse*bell;z*=1-.14*pulse*bell;
       y+=.095*pulse*bell;
@@ -100,17 +115,27 @@ export function ecology(){
      }
      const s=a.scale;
      const red=a.color[0]*(.63+.37*weight),green=a.color[1]*(.63+.37*weight),blue=a.color[2]*(.63+.37*weight);
-     write(buffer,k,p[0]+s*(r[0]*x+v[0]*y+f[0]*z),p[1]+s*(r[1]*x+v[1]*y+f[1]*z),p[2]+s*(r[2]*x+v[2]*y+f[2]*z),red,green,blue,.58+.35*weight,.41+.40*weight);
+     write(buffer,k,p[0]+s*(r[0]*x+v[0]*y+f[0]*z),p[1]+s*(r[1]*x+v[1]*y+f[1]*z),p[2]+s*(r[2]*x+v[2]*y+f[2]*z),red,green,blue,.83+.47*weight,.68+.31*weight);
      k+=9;
     }
    }
    for(let i=0;i<schoolCount;i++){
-    const a={arc:2.2+(i%3)*.28,phase:-1.55+i*.14,speed:.22,alt:.64+(i%4)*.11};
-    const {p,r,v,f}=basis(a,t);
+    const school=Math.floor(i/6),member=i%6;
+    const habitats=[
+     {origin:[1.9,4.5,-1.3],span:[2.6,1.2,3.4],speed:.28,phase:-1.55,scale:.18},
+     {origin:[-3.9,3.1,2.9],span:[2.7,2.3,3.1],speed:.23,phase:1.24,scale:.18},
+     {origin:[6.5,-.4,-3.0],span:[3.4,2.8,3.7],speed:.24,phase:2.65,scale:.18},
+     {origin:[-7.5,-1.8,-3.5],span:[4.0,3.5,4.1],speed:.21,phase:4.15,scale:.18}
+    ];
+    const a=habitats[school],{p,r,v,f}=basis(a,t-member*.32);
+    // Stagger the fish into small shoals, with each traveling behind its
+    // leader in world-space rather than duplicating a ring around the globe.
+    const side=(member%3-1)*.36, rise=(member%2-.5)*.24;
+    for(let j=0;j<3;j++)p[j]+=r[j]*side+v[j]*rise;
     for(let j=0;j<schoolPoints;j++){
      let [x,y,z]=smallFish[j];x+=.25*clamp((-z+.10)/1)**2*Math.sin(z*5-t*6+i*.3);
-     const s=.16+.03*(i%3);
-     write(buffer,k,p[0]+s*(r[0]*x+v[0]*y+f[0]*z),p[1]+s*(r[1]*x+v[1]*y+f[1]*z),p[2]+s*(r[2]*x+v[2]*y+f[2]*z),.4,.79,.99,.7,.73);
+     const s=.19+.04*(i%3);
+     write(buffer,k,p[0]+s*(r[0]*x+v[0]*y+f[0]*z),p[1]+s*(r[1]*x+v[1]*y+f[1]*z),p[2]+s*(r[2]*x+v[2]*y+f[2]*z),.51,.89,1,.85,.85);
      k+=9;
     }
    }

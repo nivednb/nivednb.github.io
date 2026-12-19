@@ -83,6 +83,18 @@ export function landscape(count){
  }
  return new Float32Array(all);
 }
+// Dormant interior of the same planetary body. No secondary display or
+// screen-space circles. Grains occupy a distribution in the sphere volume
+// and are revealed by the microphone pressure field, never in silent mode.
+export function resonantInterior(count){
+ const out=[];
+ for(let i=0;i<count;i++){
+  const y=2*rnd(i,611)-1,a=TAU*rnd(i,612),s=Math.sqrt(1-y*y);
+  const r=R*Math.cbrt(.018+.982*rnd(i,613))*.985;
+  point(out,[r*s*Math.cos(a),r*y,r*s*Math.sin(a)],[.34,.72,.91],.78+.68*rnd(i,614),.78,1.5);
+ }
+ return new Float32Array(out);
+}
 export function lotus(){
  const out=[];
  for(let i=0;i<1800;i++){

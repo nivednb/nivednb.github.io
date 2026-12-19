@@ -1,5 +1,5 @@
 export const WAVE_SAMPLES=64;
-export const silentField=()=>({wave:new Float32Array(WAVE_SAMPLES),energy:0,peak:0});
+export const silentField=()=>({wave:new Float32Array(WAVE_SAMPLES),energy:0,peak:0,phase:0});
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
 // Scope-style phase alignment, block-averaged samples from a fixed physical
 // time window. This is visual time scaling, not acoustic room reconstruction.
@@ -14,6 +14,7 @@ export function updateField(field,pcm,sampleRate,dt){
  const k=1-Math.exp(-dt/(target>field.energy?.065:.22));
  field.energy+=(target-field.energy)*k;
  field.peak=peak;
+ field.phase=(field.phase+dt*1.45)%1;
  const span=Math.min(pcm.length-2,Math.max(WAVE_SAMPLES,Math.round(sampleRate*.012)));
  let start=Math.max(1,pcm.length-span-2);
  const end=Math.min(pcm.length-span-1,start);
@@ -44,15 +45,25 @@ export function waveformAt(wave,q){
  const index=clamp(q)*63,i=Math.floor(index),f=index-i;
  return wave[i]*(1-f)+wave[Math.min(63,i+1)]*f;
 }
-// A signed, continuous field shared by all nearby environmental particles.
-// Identical transform is used by GPU and software rendering.
+// The planet itself is the resonating body. Two angular paths and one
+// radial path sample the *same* microphone trace; superposition gives a
+// signed amplitude, with inward AND outward particle movement. Sweep
+// translates that trace at a deliberately slowed display rate (not audio Hz).
+export function planetPressure(field,x,y,z){
+ const r=Math.hypot(x,y,z),inv=1/Math.max(.00001,r),nx=x*inv,ny=y*inv,nz=z*inv;
+ const radial=clamp(r/3.15,0,1.35),shift=.105*Math.sin(field.phase*Math.PI*2);
+ const a=waveformAt(field.wave,.5+.25*(.63*nx+.21*ny+.74*nz)+.065*radial+shift);
+ const b=waveformAt(field.wave,.5+.25*(-.48*nx+.84*ny+.25*nz)-.065*radial+shift);
+ const c=waveformAt(field.wave,.24+.48*radial-shift);
+ return clamp(1.9*(.48*a+.34*b+.18*c),-1,1);
+}
 export function acousticDisplacement(field,x,y,z,layer,out){
- const weight=(layer>=1&&layer<1.5)?.37:layer===0?.035:layer===3?.055:layer===2?.009:0;
- const e=field.energy*weight;
- if(e<.00001){out[0]=out[1]=out[2]=0;return out;}
- const a=waveformAt(field.wave,.5+(x*.63+y*.21+z*.74)/10);
- const b=waveformAt(field.wave,.5+(-x*.48+y*.84+z*.25)/10);
- out[0]=e*(.63*a-.48*b);out[1]=e*(.21*a+.84*b);out[2]=e*(.74*a+.25*b);
+ const weight=layer===0?1.18:layer===1.5?1.16:layer>=1&&layer<1.5?(layer===1.25?.14:.92):layer===2?.045:0;
+ const e=field.energy*weight,r=Math.hypot(x,y,z);
+ if(e<.00001||r<.00001){out[0]=out[1]=out[2]=0;return out;}
+ const signed=planetPressure(field,x,y,z);
+ const mag=e*signed*Math.min(1,r/.8)/r;
+ out[0]=x*mag;out[1]=y*mag;out[2]=z*mag;
  return out;
 }
 export function listening({onStatus=()=>{}}={}){

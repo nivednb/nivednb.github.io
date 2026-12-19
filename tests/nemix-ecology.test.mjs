@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {ecology,aurora,unpackFauna} from '../nemix-planet/ecology.mjs';
-import {R} from '../nemix-planet/space.mjs';
-import {silentField,updateField,decayField,acousticDisplacement,listening} from '../nemix-planet/listening.mjs';
+import {ecology,aurora,unpackFauna,animalCenters,animalCount} from '../nemix-planet/ecology.mjs';
+import {R,resonantInterior} from '../nemix-planet/space.mjs';
+import {silentField,updateField,decayField,acousticDisplacement,listening,planetPressure} from '../nemix-planet/listening.mjs';
 const binary=await readFile(new URL('../nemix-planet/fauna/creatures.nfp',import.meta.url));
 const models=unpackFauna(binary.buffer.slice(binary.byteOffset,binary.byteOffset+binary.byteLength));
 test('real mesh samples give bounded persistent moving animals, with adaptive detail',()=>{
@@ -12,7 +12,7 @@ test('real mesh samples give bounded persistent moving animals, with adaptive de
  const e=ecology();assert.equal(e.draw(0,'mobile').length,0);e.setModels(models);
  const first=e.draw(0,'mobile').slice();const next=e.draw(.4,'mobile').slice();
  assert.equal(first.length,next.length);assert.notDeepEqual(first,next);
- assert.equal(first.length/9,8000);assert(e.draw(0,'portable').length<first.length);
+ assert.equal(first.length/9,animalCount*1280+16*110);assert(e.draw(0,'portable').length<first.length);
  const p=e.draw(2,'full');assert(p.length>first.length);
  for(let i=0;i<p.length;i+=9){assert.equal(p[i+8],3);assert(Math.hypot(p[i],p[i+1],p[i+2])>R-.06);assert(Number.isFinite(p[i]));}
 });
@@ -56,4 +56,30 @@ test('microphone lifecycle analyzes without playback, releases tracks and handle
   if(originalNavigator)Object.defineProperty(globalThis,'navigator',originalNavigator);else delete globalThis.navigator;
   if(originalWindow)Object.defineProperty(globalThis,'window',originalWindow);else delete globalThis.window;
  }
+});
+
+test('wildlife explores the surrounding volume rather than staying at a fixed orbit',()=>{
+ const samples=Array.from({length:61},(_,i)=>animalCenters(i));
+ for(let k=0;k<animalCount;k++){
+  const path=samples.map(p=>p[k]),radii=path.map(p=>Math.hypot(...p));
+  assert(Math.max(...radii)-Math.min(...radii)>.8);
+  assert(Math.max(...radii)>R+1.3);
+  assert(Math.min(...radii)>R);
+  for(let i=1;i<path.length;i++)assert(Math.hypot(...path[i].map((x,j)=>x-path[i-1][j]))<3);
+ }
+});
+test('planet has a volumetric particle body with signed compression and expansion, wildlife remains independent',()=>{
+ const p=resonantInterior(2000);assert.equal(p.length,18000);
+ for(let i=0;i<p.length;i+=9){assert.equal(p[i+8],1.5);assert(Math.hypot(p[i],p[i+1],p[i+2])<R);}
+ const s=silentField(),pcm=Float32Array.from({length:2048},(_,i)=>.18*Math.sin(i/48000*Math.PI*2*330));
+ for(let i=0;i<30;i++)updateField(s,pcm,48000,1/30);
+ let pos=0,neg=0,max=0;
+ for(let i=0;i<p.length;i+=9){
+  const [x,y,z]=p.subarray(i,i+3),d=acousticDisplacement(s,x,y,z,1.5,[0,0,0]),dot=x*d[0]+y*d[1]+z*d[2];
+  if(dot>.01)pos++;if(dot<-.01)neg++;max=Math.max(max,Math.hypot(...d));
+ }
+ assert(pos>150&&neg>150);assert(max>.22);
+ assert.deepEqual(acousticDisplacement(s,5,4,0,3,[0,0,0]),[0,0,0]);
+ const before=planetPressure(s,1.2,2.5,.9);s.phase+=.25;assert.notEqual(before,planetPressure(s,1.2,2.5,.9));
+ assert.deepEqual(acousticDisplacement(silentField(),2,3,1,0,[0,0,0]),[0,0,0]);
 });
