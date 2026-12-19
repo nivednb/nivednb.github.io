@@ -4,7 +4,14 @@ import {R,TAU,clamp,mix,smooth,rnd,point,unit,cross,sub,dot,height,palette,lens,
 // artistically to allow the traveller to see each scale, not an ephemeris.
 export const GALAXY_CENTER=[-430,-12,-245], GALAXY_RADIUS=890;
 export const HOME_ORBIT=15.5;
-export const PLANET_SHARE=2.2/5.8, SYSTEM_STOP=.44;
+// Retain the previous 5.8-viewport journey exactly; append 2.4 viewports.
+export const PLANET_SHARE=2.2/8.2, GALAXY_STOP=5.8/8.2, SYSTEM_STOP=.44;
+export const GROUP_RIGHT=[Math.cos(.5),0,-Math.sin(.5)];
+export const GROUP_UP=[-Math.sin(.5)*Math.sin(1.24),Math.cos(1.24),-Math.cos(.5)*Math.sin(1.24)];
+export const GROUP_DEPTH=cross(GROUP_RIGHT,GROUP_UP);
+export const GROUP_CENTER=GALAXY_CENTER.map((x,i)=>x+GROUP_RIGHT[i]*880+GROUP_UP[i]*350);
+export const groupPosition=(x,y,z=0)=>GROUP_CENTER.map((v,i)=>v+GROUP_RIGHT[i]*x+GROUP_UP[i]*y+GROUP_DEPTH[i]*z);
+
 export const worlds=[
  {id:'inner',name:'Ember',radius:1.55,orbit:7.8,phase:-1.1,incline:.035,color:[1,.56,.27],kind:'rock'},
  {id:'home',name:'Nemix',radius:R,orbit:HOME_ORBIT,phase:.82,incline:0,color:[.35,.76,.83],kind:'home'},
@@ -21,13 +28,13 @@ export function systemCenters(t){
  return {sun,planets:worlds.map(a=>({...a,p:sub(orbit(a,t),home)}))};
 }
 export function splitJourney(raw,planetOnly=false){
- if(planetOnly)return {local:clamp(raw),outer:0};
- return {local:clamp(raw/PLANET_SHARE),outer:clamp((raw-PLANET_SHARE)/(1-PLANET_SHARE))};
+ if(planetOnly)return {local:clamp(raw),outer:0,group:0};
+ return {local:clamp(raw/PLANET_SHARE),outer:clamp((raw-PLANET_SHARE)/(GALAXY_STOP-PLANET_SHARE)),group:clamp((raw-GALAXY_STOP)/(1-GALAXY_STOP))};
 }
-export const scrollFor=(scope,room)=>room*(scope==='home'?PLANET_SHARE:scope==='system'?PLANET_SHARE+(1-PLANET_SHARE)*SYSTEM_STOP:1);
+export const scrollFor=(scope,room)=>room*(scope==='home'?PLANET_SHARE:scope==='system'?PLANET_SHARE+(GALAXY_STOP-PLANET_SHARE)*SYSTEM_STOP:scope==='galaxy'?GALAXY_STOP:1);
 
-export function cosmicCamera(base,outer,t,aspect,view,focus=null,focusAmount=0){
- if(outer<=0)return {...base,cosmos:{local:1,system:0,galaxy:0}};
+export function cosmicCamera(base,outer,t,aspect,view,focus=null,focusAmount=0,group=0){
+ if(outer<=0)return {...base,cosmos:{local:1,system:0,galaxy:0,group:0}};
  const sc=systemCenters(t),sys=smooth(outer/SYSTEM_STOP),gal=smooth((outer-.50)/.50);
  const targetLocal=add(base.eye,mul(base.forward,base.d));
  const systemTarget=lerp(sc.sun,[0,0,0],.18);
@@ -35,6 +42,9 @@ export function cosmicCamera(base,outer,t,aspect,view,focus=null,focusAmount=0){
  const systemDistance=Math.max(125,110/Math.min(1,aspect))/view.zoom;
  const galaxyDistance=Math.max(1780,1730/Math.min(1,aspect))/view.zoom;
  let d=Math.exp(mix(mix(Math.log(base.d),Math.log(systemDistance),sys),Math.log(galaxyDistance),gal));
+ const wide=smooth(group),groupDistance=Math.max(5500,4800/Math.min(1,aspect))/view.zoom;
+ target=lerp(target,GROUP_CENTER,wide);
+ d=Math.exp(mix(Math.log(d),Math.log(groupDistance),wide));
  // Close inspection stays in the planetary chapter; retreating on scroll releases focus.
  const a=focus&&(typeof focus==='string'?sc.planets.find(x=>x.id===focus):focus);
  const f=a?focusAmount*(1-smooth(Math.abs(outer-SYSTEM_STOP)/.16)):0;
@@ -46,7 +56,7 @@ export function cosmicCamera(base,outer,t,aspect,view,focus=null,focusAmount=0){
  const eye=add(target,mul(offset,d)),forward=unit(sub(target,eye)),r0=unit(cross(forward,[0,1,0])),u0=cross(r0,forward);
  const right=add(mul(r0,Math.cos(view.roll)),mul(u0,Math.sin(view.roll))),up=cross(right,forward);
  return {...base,eye,forward,right,up,d,center:mix(base.center,-.12,sys),fx:1.55/aspect,fy:1.55,outward:1,dive:0,
-  cosmos:{local:1-smooth((outer-.10)/.22),system:smooth((outer-.035)/.15)*(1-smooth((outer-.61)/.25)),galaxy:.19*smooth((outer-.13)/.24)+.81*smooth((outer-.50)/.29)}};
+  cosmos:{local:1-smooth((outer-.10)/.22),system:smooth((outer-.035)/.15)*(1-smooth((outer-.61)/.25)),galaxy:.19*smooth((outer-.13)/.24)+.81*smooth((outer-.50)/.29),group:smooth((group-.025)/.42)}};
 }
 
 // Seeded 3D logarithmic spiral density field, with thick central bulge, disk,

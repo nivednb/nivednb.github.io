@@ -3,7 +3,7 @@ const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
 export const bodiesFor=centers=>new Float32Array(centers.planets.flatMap(a=>[...a.p,a.radius]));
 // Signed, spatially coherent displacement from the same measured waveform.
 // No independent oscillators or frequency-to-shape presets.
-export function cosmicWave(audio,x,y,z,layer,bodies,out){
+export function cosmicWave(audio,x,y,z,layer,bodies,out,neighbors=null){
  out[0]=out[1]=out[2]=0;
  if(audio.energy<=.001)return 0;
  if(layer>=20&&layer<25&&bodies){
@@ -13,6 +13,13 @@ export function cosmicWave(audio,x,y,z,layer,bodies,out){
   const p=planetPressure(audio,X/r*3.15,Y/r*3.15,Z/r*3.15);
   const a=p*audio.energy*r*.48/d*Math.min(1,d/r);
   out[0]=X*a;out[1]=Y*a;out[2]=Z*a;return p;
+ }
+ if(layer>=40&&layer<45&&neighbors){
+  const i=(layer-40)*4,size=neighbors[i+3];if(!size)return 0;
+  const X=x-neighbors[i],Y=y-neighbors[i+1],Z=z-neighbors[i+2],r=Math.hypot(X,Y,Z),theta=Math.atan2(Z,X),n=r/size,phase=audio.phase*Math.PI*2;
+  const a=waveformAt(audio.wave,.10+.75*n+.065*Math.sin(theta*3+phase)),b=waveformAt(audio.wave,.50+.28*Math.sin(theta-phase)+.15*n);
+  const p=clamp(1.7*(.65*a+.35*b),-1,1),m=audio.energy*Math.min(1,r/(size*.12)),k=size/890,d=Math.max(1,r);
+  out[0]=(X*p*85-Z*b*24)*m*k/d;out[1]=(Y*p*85/d+p*65+b*28)*m*k;out[2]=(Z*p*85+X*b*24)*m*k/d;return p;
  }
  if(layer===9){
   const X=x+430,Z=z+245,r=Math.hypot(X,Z),theta=Math.atan2(Z,X),n=r/890,phase=audio.phase*Math.PI*2;

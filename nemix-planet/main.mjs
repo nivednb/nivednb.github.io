@@ -1,5 +1,7 @@
+import {dragonGuardian,galaxyGroupPoints,groupBodies} from './galaxy-group.mjs?v=group1';
+import {receiveDragon,receiveShip} from './cosmic-models.mjs?v=group1';
 import {cosmicWeather,companionPoints} from './cosmic-weather.mjs?v=frontier2';
-import {stellarExpansion} from './stellar-expansion.mjs?v=frontier2';
+import {stellarExpansion} from './stellar-expansion.mjs?v=group1';
 import {cosmicLife} from './cosmic-life.mjs?v=cosmiclife2';
 import {bodiesFor} from './resonance.mjs?v=cosmiclife2';
 import {navigation,geometry,follow} from './navigation.mjs?v=stretch8';
@@ -7,11 +9,11 @@ import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
 import {landscape,interspace,resonantInterior,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=life3';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=frontier2';
+import {renderer} from './renderer.mjs?v=group1';
 import {aurora,ecology,receiveFauna} from './ecology.mjs?v=cosmiclife2';
 import {listening,silentField,testInput} from './listening.mjs?v=life3';
 
-import {cosmos,cosmicCamera,splitJourney,scrollFor,worlds,systemCenters,SYSTEM_STOP} from './cosmos.mjs?v=frontier2';
+import {cosmos,cosmicCamera,splitJourney,scrollFor,worlds,systemCenters,SYSTEM_STOP} from './cosmos.mjs?v=group1';
 
 const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
@@ -23,8 +25,9 @@ let small=innerWidth<660;
 const params=new URLSearchParams(location.search);
 const planetOnly=params.get('scope')==='planet';
 if(planetOnly)page.classList.add('planet-only');
-let environment=null,expeditionClock=0;
-let outerAxis={value:0,velocity:0},focusAxis={value:0,velocity:0},focus=null,focusAim=null,cosmicWorld=null,cosmicQuality=null,outerGoal=0;
+let environment=null,expeditionClock=0,groupMesh=null;
+const neighbors=groupBodies(),guardian=dragonGuardian();
+let groupAxis={value:0,velocity:0},outerAxis={value:0,velocity:0},focusAxis={value:0,velocity:0},focus=null,focusAim=null,cosmicWorld=null,cosmicQuality=null,outerGoal=0;
 const scaleNav=el('scale-nav'),worldNav=el('world-nav'),homeBeacon=el('home-beacon');
 homeBeacon.addEventListener('click',()=>chooseScale('system'));
 function chooseScale(scope){
@@ -46,6 +49,9 @@ worldNav.addEventListener('click',e=>{const b=e.target.closest('button[data-worl
 
 const cssSize={w:0,h:0,ratio:1};
 const simulation=city(),navigatorModel=navigation(),warp=makeWarp(),expansion=stellarExpansion();
+scene.dataset.dragonState='loading';scene.dataset.shipState='loading';
+receiveDragon().then(m=>{guardian.setModel(m);scene.dataset.dragonState='ready';},()=>{scene.dataset.dragonState='unavailable';});
+receiveShip().then(m=>{expansion.setShip(m);scene.dataset.shipState='ready';},()=>{scene.dataset.shipState='unavailable';});
 const petals=lotus();
 const join=(a,b)=>{const all=new Float32Array(a.length+b.length);all.set(a);all.set(b,a.length);return all;};
 const sky=interspace(small?3300:4700);
@@ -129,17 +135,18 @@ const stories=[
  ['02 / SETTLEMENT','Follow the swarm','The first crews carry the field into roads, workshops and observatories.','SCROLL TO SEE WHAT THEY BUILD','THE POLAR BASIN'],
  ['03 / CIVILIZATION','Nemix','Follow the couriers. They’re carrying the light out of the basin, one delivery at a time.','SCROLL BEYOND THE PLANET','IN ORBIT'],
  ['04 / STAR SYSTEM','The frontier','Five worlds share a star. Pioneers ferry materials and establish new outposts.','EXPLORE THE WORLDS','LOCAL SYSTEM'],
- ['05 / GALAXY','Nemix galaxy','Pioneers carry the civilization to distant stars and neighbouring galaxies.','SCROLL BACK TO RETURN','GALACTIC VIEW']
+ ['05 / GALAXY','Nemix galaxy','Pioneers carry the civilization to distant stars and neighbouring galaxies.','SCROLL TO THE GALAXIES','GALACTIC VIEW'],
+ ['06 / GALAXY GROUP','The celestial dragon','Beyond Nemix, galaxies emerge from the dark. A guardian takes form among them.','SCROLL BACK TO RETURN','GALAXY GROUP']
 ];
-function labels(p,outer=0){
- const phase=outer>.64?4:outer>.12?3:p>.67?2:p>0?1:0;
- const scope=phase===4?'galaxy':phase===3?'system':'home';
+function labels(p,outer=0,group=0){
+ const phase=group>.21?5:outer>.64?4:outer>.12?3:p>.67?2:p>0?1:0;
+ const scope=phase===5?'group':phase===4?'galaxy':phase===3?'system':'home';
  scaleNav.hidden=planetOnly||p<.72;
  worldNav.hidden=planetOnly||phase!==3||outer<.25;
  for(const b of scaleNav.querySelectorAll('button'))b.setAttribute('aria-current',b.dataset.scale===scope?'location':'false');
  for(const b of worldNav.querySelectorAll('button'))b.setAttribute('aria-pressed',String(focus===b.dataset.world));
  scene.dataset.scope=scope;
- homeBeacon.hidden=planetOnly||outer<.88;
+ homeBeacon.hidden=planetOnly||outer<.88||group>.17;
  if(!homeBeacon.hidden){const [u,v,z]=cameraPoint([0,0,0],camera);
   homeBeacon.hidden=z<=0||Math.abs(u)>.85||Math.abs(v)>.83;
   homeBeacon.style.left=((u*.5+.5)*cssSize.w)+'px';homeBeacon.style.top=((.5-v*.5)*cssSize.h+20)+'px';
@@ -298,11 +305,13 @@ function render(now){
  last=painted=now;
  if(!reduced.matches)time+=dt*.001;
  const room=Math.max(1,page.scrollHeight-cssSize.h);
- const pixels=window.scrollY,{local:raw,outer:goal}=splitJourney(clamp(pixels/room),planetOnly);
+ const pixels=window.scrollY,{local:raw,outer:goal,group:groupGoal}=splitJourney(clamp(pixels/room),planetOnly);
  outerGoal=goal;
  if(goal<.25||goal>.64)focus=null;
  outerAxis=reduced.matches?{value:goal,velocity:0}:follow(outerAxis,goal,dt*.001,3.8);
  outerAxis.value=clamp(outerAxis.value);
+ groupAxis=reduced.matches?{value:groupGoal,velocity:0}:follow(groupAxis,groupGoal,dt*.001,3.8);
+ groupAxis.value=clamp(groupAxis.value);
  focusAxis=reduced.matches?{value:focus?1:0,velocity:0}:follow(focusAxis,focus?1:0,dt*.001,5.0);
  if(focus){
   const a=systemCenters(time).planets.find(p=>p.id===focus);
@@ -313,15 +322,15 @@ function render(now){
  }
  const view=navigatorModel.step(dt*.001,raw,reduced.matches),aspect=cssSize.w/cssSize.h;
  const baseCamera=lens(view.progress,aspect,view,reduced.matches);
- camera=cosmicCamera(baseCamera,outerAxis.value,time,aspect,view,focusAim,clamp(focusAxis.value));
+ camera=cosmicCamera(baseCamera,outerAxis.value,time,aspect,view,focusAim,clamp(focusAxis.value),groupAxis.value);
  const fades=camera.cosmos;
  const cosmicQ=rendererState.mode==='canvas'?'portable':small?'mobile':'full';
  const centers=systemCenters(time);
  let cosmicBatch=null;
  if(fades.system>.001||fades.galaxy>.001){
   const q=cosmicQ;
-  if(!cosmicWorld||cosmicQuality!==q){cosmicQuality=q;cosmicWorld=cosmos(q);environment=join(cosmicWeather(q),companionPoints(q));}
-  cosmicBatch={galaxy:cosmicWorld.galaxy,system:fades.system>.001?cosmicWorld.draw(time,focus):new Float32Array(0),bodies:bodiesFor(centers),environment};
+  if(!cosmicWorld||cosmicQuality!==q){cosmicQuality=q;cosmicWorld=cosmos(q);environment=join(cosmicWeather(q),companionPoints(q));groupMesh=galaxyGroupPoints(q);}
+  cosmicBatch={galaxy:cosmicWorld.galaxy,system:fades.system>.001?cosmicWorld.draw(time,focus):new Float32Array(0),bodies:bodiesFor(centers),environment,neighbors,group:groupAxis.value>.025?groupMesh:null};
  }
  camera.flow=warp(camera,dt*.001,reduced.matches);
  camera.rush=camera.flow.energy*(1-camera.outward);
@@ -329,8 +338,8 @@ function render(now){
  scene.style.setProperty('--passage',camera.rush.toFixed(3));
  simulation.advance(now,ready?authorization(pixels,raw):0,ready?raw:0);
  const expeditionDt=Math.max(0,Math.min(.25,(now-(expeditionClock||now))*.001));expeditionClock=now;
- expansion.advance(reduced.matches?0:expeditionDt,goal,ready,simulation.shownRoads.size);
- if(cosmicBatch)cosmicBatch.expansion=expansion.draw(centers,outerAxis.value,cosmicQ);
+ expansion.advance(reduced.matches?0:expeditionDt,goal,ready,simulation.shownRoads.size,groupGoal);
+ if(cosmicBatch)cosmicBatch.expansion=expansion.draw(centers,outerAxis.value,cosmicQ,groupAxis.value);
 
  const quality=rendererState.mode==='canvas'?(small?6:5):small?(camera.outward>.74?3:2):1;
  const {moving,settled,extension}=fades.local>.001?simulation.points(now,quality):{moving:new Float32Array(0),settled:settledBefore??new Float32Array(0),extension:extensionBefore??new Float32Array(0)};
@@ -348,10 +357,11 @@ function render(now){
  }
  const creatures=wildlife.draw(time,fades.local<.001?'hidden':rendererState.mode==='canvas'?'portable':small?'mobile':'full',{camera,brush:fades.local>.5?brush:null});
  const wideFauna=outerLife.draw(time,camera,brush,outerAxis.value,focus,focusAxis.value,cosmicQ,centers);
- if(cosmicBatch)cosmicBatch.fauna=wideFauna;
+ const dragon=guardian.draw(time,groupAxis.value,camera,brush,cosmicQ,audio);
+ if(cosmicBatch){cosmicBatch.fauna=wideFauna;cosmicBatch.dragon=dragon;}
  const living=join(ready?moving:join(moving,genesisProgress()),creatures);
  rendererState.draw(camera,time,brush,living,cssSize.ratio,cityWithPetals,audio,cosmicBatch);
- labels(ready?raw:0,outerAxis.value);
+ labels(ready?raw:0,outerAxis.value,groupAxis.value);
  drawSelection(now);
  if(frame++%5===0){
   scene.dataset.roads=simulation.shownRoads.size;scene.dataset.crew=simulation.world.agents.filter(a=>a.home<simulation.world.visibleLimit).length;
@@ -371,6 +381,8 @@ function render(now){
   scene.dataset.soundRms=audio.rms.toFixed(5);
   const life=wildlife.life?.stats();if(life){scene.dataset.fishCaught=life.caught;scene.dataset.predatorChases=life.chasing;scene.dataset.fishPanicked=life.panicked;scene.dataset.fishTouches=life.disturbances;}
   scene.dataset.outer=outerAxis.value.toFixed(3);
+  scene.dataset.group=groupAxis.value.toFixed(3);scene.dataset.groupParticles=cosmicBatch?.group?.length/9||0;
+  scene.dataset.dragonParticles=dragon.length/9;scene.dataset.dragonTouches=guardian.touches;
   scene.dataset.localOpacity=fades.local.toFixed(3);scene.dataset.systemOpacity=fades.system.toFixed(3);scene.dataset.galaxyOpacity=fades.galaxy.toFixed(3);
   scene.dataset.galaxyParticles=cosmicBatch?cosmicBatch.galaxy.length/9:0;scene.dataset.systemParticles=cosmicBatch?cosmicBatch.system.length/9:0;
   const ecologyStats=outerLife.stats;
@@ -380,7 +392,7 @@ function render(now){
   scene.dataset.expeditionClock=x.clock.toFixed(2);scene.dataset.spaceLaunches=x.launched;scene.dataset.spaceDeliveries=x.delivered;scene.dataset.spaceBuilt=x.completed;
   scene.dataset.planetaryOutposts=x.colonies;scene.dataset.stellarRelays=x.stellarRelays;scene.dataset.companionRelays=x.companionRelays;
   scene.dataset.systemMissions=x.systemFlights;scene.dataset.interstellarMissions=x.stellarFlights;scene.dataset.intergalacticMissions=x.galaxyFlights;
-  scene.dataset.intergalacticLaunches=x.intergalactic;scene.dataset.spaceReturns=x.returned;
+  scene.dataset.groupMissions=x.groupFlights;scene.dataset.groupRelays=x.groupRelays;scene.dataset.intergalacticLaunches=x.intergalactic;scene.dataset.spaceReturns=x.returned;
   scene.dataset.cosmicWeatherParticles=cosmicBatch?environment.length/9:0;scene.dataset.spaceAgentParticles=cosmicBatch?.expansion?.length/9||0;
   scene.dataset.focusWorld=focus??'';
   scene.dataset.skyParticles=rendererState.mode==='webgl'?sky.length/9:portableSky.length/9;

@@ -1,4 +1,4 @@
-import {cosmicWave,cosmicBrush} from './resonance.mjs?v=cosmiclife2';
+import {cosmicWave,cosmicBrush} from './resonance.mjs?v=group1';
 import {warpSample,warpGLSL,bandSlot,stretchNear} from './warp.mjs?v=stretch8';
 import {acousticDisplacement,planetPressure,silentField} from './listening.mjs?v=life3';
 const stride=9;
@@ -24,6 +24,8 @@ uniform float soundEnergy;
 uniform float soundPhase;
 uniform vec4 soundWave[16];
 uniform vec4 bodies[5];
+uniform vec4 neighbors[5];
+uniform float groupFade;
 varying vec4 col;
 varying vec3 streak;
 ${warpGLSL}
@@ -55,9 +57,12 @@ void main(){
   bool planet=layer>=20.&&layer<25.;
   bool fauna=layer>15.5&&layer<17.5;
   bool weather=layer>=18.&&layer<20.;
-  bool craft=layer==25.||layer==26.;
+  bool neighbor=layer>=40.&&layer<45.;
+  bool guardian=layer==31.;
+  bool craft=layer==25.||layer==26.||layer==30.;
+  bool groupLayer=neighbor||guardian||layer==30.;
   bool galactic=layer<9.5||(layer>14.5&&layer<15.5)||layer==17.||layer==19.||layer==26.||layer==28.;
-  float fade=galactic?cosmic.z:cosmic.y;
+  float fade=groupLayer?groupFade:galactic?cosmic.z:cosmic.y;
   if(layer==19.||layer==28.)fade*=smoothstep(.20,.68,cosmic.z);
   vec3 q=p;
   if(weather){
@@ -84,6 +89,14 @@ void main(){
      pressure=planetaryPressure(v/body.w*3.15);
      q+=v/max(.00001,d)*pressure*soundEnergy*body.w*.48*min(1.,d/body.w);
     }
+   }else if(neighbor){
+    vec4 body=neighbors[0];
+    if(layer==41.)body=neighbors[1];if(layer==42.)body=neighbors[2];if(layer==43.)body=neighbors[3];if(layer==44.)body=neighbors[4];
+    vec3 v=q-body.xyz;float r=length(v),theta=atan(v.z,v.x),n=r/max(1.,body.w),phase=soundPhase*6.283185307;
+    float a=sampleWave(.10+.75*n+.065*sin(theta*3.+phase)),b=sampleWave(.50+.28*sin(theta-phase)+.15*n);
+    pressure=clamp(1.7*(.65*a+.35*b),-1.,1.);
+    float m=soundEnergy*min(1.,r/max(1.,body.w*.12))*body.w/890.,d=max(1.,r);
+    q+=vec3((v.x*pressure*85.-v.z*b*24.)/d,v.y*pressure*85./d+pressure*65.+b*28.,(v.z*pressure*85.+v.x*b*24.)/d)*m;
    }else if(layer<9.5){
     vec3 v=q-vec3(-430.,-12.,-245.);
     float r=length(v.xz),theta=atan(v.z,v.x),n=r/890.,phase=soundPhase*6.283185307;
@@ -96,7 +109,7 @@ void main(){
   }
   vec3 r=q-eye;float z=dot(r,forward);
   vec2 uv=vec2(dot(r,right)*optics.x,dot(r,up)*optics.y)/max(.001,z)+vec2(0.,optics.z);
-  if(!fauna&&!craft){
+  if(!fauna&&!craft&&!guardian){
    vec2 aspect=vec2(optics.y/optics.x,1.),dx=(uv-gust.xy)*aspect;
    float age=max(0.,time-gust.z), rad=length(dx);
    float push=exp(-rad*rad*25.)*exp(-age*2.9)*.145;
@@ -105,7 +118,9 @@ void main(){
   }
   float level=attr.y*fade;
   float sz=attr.x;
-  if(weather){sz*=1.33;level*=.82+.18*sin(time*.8+dot(p,vec3(.11,.065,.09))/(layer==19.?14.:1.));}
+  if(guardian){sz*=1.30;}
+  else if(neighbor){sz*=1.04;level*=.88+.12*sin(dot(p,vec3(.317,.131,.173))+time*.62);}
+  else if(weather){sz*=1.33;level*=.82+.18*sin(time*.8+dot(p,vec3(.11,.065,.09))/(layer==19.?14.:1.));}
   else if(craft){sz*=1.20;}
   else if(fauna){sz*=clamp((layer==17.?1500.:115.)/max(5.,z),.90,2.1);sz*=1.24;}
   else if(galactic){sz*=clamp(1700./max(100.,z),.68,2.1);level*=.88+.12*sin(dot(p,vec3(.317,.131,.173))+time*.62);}
@@ -113,7 +128,7 @@ void main(){
   else if(layer<12.5){sz*=.82;}
   else{sz*=1.35;level*=.85+.15*sin(time*4.+p.x);}
   vec3 tint=ink;
-  if(planet||layer<9.5){
+  if(planet||layer<9.5||neighbor){
    level*=1.+abs(pressure)*soundEnergy*1.9;
    tint=mix(ink,pressure>0.?vec3(.63,1.,.92):vec3(.61,.55,1.),soundEnergy*min(1.,abs(pressure)*2.1)*.52);
   }
@@ -241,8 +256,8 @@ function gpu(canvas,gl,base){
  gl.useProgram(prog);
  const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
  slots.forEach(i=>gl.enableVertexAttribArray(i));
- const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow','cosmic','soundEnergy','soundPhase','soundWave[0]','bodies[0]'].map(k=>[k,gl.getUniformLocation(prog,k)]));
- const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer(),galaxy=gl.createBuffer(),solar=gl.createBuffer(),swimmers=gl.createBuffer(),weatherBuffer=gl.createBuffer(),fleetBuffer=gl.createBuffer(),emptyBodies=new Float32Array(20);let prior,priorGalaxy,priorEnvironment;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
+ const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow','cosmic','soundEnergy','soundPhase','soundWave[0]','bodies[0]','neighbors[0]','groupFade'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer(),galaxy=gl.createBuffer(),solar=gl.createBuffer(),swimmers=gl.createBuffer(),weatherBuffer=gl.createBuffer(),fleetBuffer=gl.createBuffer(),groupBuffer=gl.createBuffer(),dragonBuffer=gl.createBuffer(),emptyBodies=new Float32Array(20);let prior,priorGalaxy,priorEnvironment,priorGroup;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
  gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function draw(buffer,count){
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -258,6 +273,12 @@ function gpu(canvas,gl,base){
   const fades=c.cosmos??{local:1,system:0,galaxy:0};gl.uniform3f(u.cosmic,fades.local,fades.system,fades.galaxy);
   gl.uniform1f(u.soundEnergy,audio.energy);gl.uniform1f(u.soundPhase,audio.phase);gl.uniform4fv(u["soundWave[0]"],audio.wave);
   gl.uniform4fv(u["bodies[0]"],outer?.bodies??emptyBodies);
+  gl.uniform4fv(u["neighbors[0]"],outer?.neighbors??emptyBodies);
+  gl.uniform1f(u.groupFade,fades.group??0);
+  if(outer?.group?.length&&(fades.group??0)>.001){
+   if(priorGroup!==outer.group){priorGroup=outer.group;gl.bindBuffer(gl.ARRAY_BUFFER,groupBuffer);gl.bufferData(gl.ARRAY_BUFFER,outer.group,gl.STATIC_DRAW);}
+   draw(groupBuffer,outer.group.length/stride);
+  }
   if(outer?.environment?.length){
    if(priorEnvironment!==outer.environment){priorEnvironment=outer.environment;gl.bindBuffer(gl.ARRAY_BUFFER,weatherBuffer);gl.bufferData(gl.ARRAY_BUFFER,outer.environment,gl.STATIC_DRAW);}
    draw(weatherBuffer,outer.environment.length/stride);
@@ -269,6 +290,7 @@ function gpu(canvas,gl,base){
   if(outer&&fades.system>.001){gl.bindBuffer(gl.ARRAY_BUFFER,solar);gl.bufferData(gl.ARRAY_BUFFER,outer.system,gl.DYNAMIC_DRAW);draw(solar,outer.system.length/stride);}
   if(outer?.fauna?.length){gl.bindBuffer(gl.ARRAY_BUFFER,swimmers);gl.bufferData(gl.ARRAY_BUFFER,outer.fauna,gl.DYNAMIC_DRAW);draw(swimmers,outer.fauna.length/stride);}
   if(outer?.expansion?.length){gl.bindBuffer(gl.ARRAY_BUFFER,fleetBuffer);gl.bufferData(gl.ARRAY_BUFFER,outer.expansion,gl.DYNAMIC_DRAW);draw(fleetBuffer,outer.expansion.length/stride);}
+  if(outer?.dragon?.length){gl.bindBuffer(gl.ARRAY_BUFFER,dragonBuffer);gl.bufferData(gl.ARRAY_BUFFER,outer.dragon,gl.DYNAMIC_DRAW);draw(dragonBuffer,outer.dragon.length/stride);}
   if(fades.local<.001)return;
   draw(env,base.length/stride);
   if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
@@ -299,8 +321,8 @@ function software(canvas,ctx,base){
    if(!data||(fade>=0&&fade<.001))return;
    for(let i=0;i<data.length;i+=stride){
     const l=data[i+8];let x=data[i],y=data[i+1],z=data[i+2];
-    const galactic=l===9||l===15||l===17||l===19||l===26||l===28,weather=l===18||l===19,craft=l===25||l===26;
-    let level=data[i+7]*(fade<0?(galactic?fades.galaxy:fades.system):fade),sz=data[i+6];
+    const galactic=l===9||l===15||l===17||l===19||l===26||l===28,weather=l===18||l===19,craft=l===25||l===26||l===30,neighbor=l>=40&&l<45,guardian=l===31,groupLayer=neighbor||guardian||l===30;
+    let level=data[i+7]*(fade<0?(groupLayer?(fades.group??0):galactic?fades.galaxy:fades.system):fade),sz=data[i+6];
     if(l===19||l===28)level*=smooth(.20,.68,fades.galaxy);
     if(level<.004)continue;
     if(weather){
@@ -314,14 +336,14 @@ function software(canvas,ctx,base){
      const ca=Math.cos(a),sa=Math.sin(a);x=-430+vx*ca-vz*sa;z=-245+vx*sa+vz*ca;
      level*=.88+.12*Math.sin(data[i]*.317+y*.131+data[i+2]*.173+t*.62);
     }
-    const pressure=cosmicWave(audio,x,y,z,l,outer.bodies,acoustic);
+    const pressure=cosmicWave(audio,x,y,z,l,outer.bodies,acoustic,outer.neighbors);
     x+=acoustic[0];y+=acoustic[1];z+=acoustic[2];level*=1+Math.abs(pressure)*audio.energy*1.9;
     const X=x-c.eye[0],Y=y-c.eye[1],Z=z-c.eye[2],depth=X*c.forward[0]+Y*c.forward[1]+Z*c.forward[2];
     if(depth<.15||level<.004)continue;
     let u=(X*c.right[0]+Y*c.right[1]+Z*c.right[2])*c.fx/depth,v=(X*c.up[0]+Y*c.up[1]+Z*c.up[2])*c.fy/depth+c.center;
-    if(!craft){cosmicBrush(u,v,aspect,brush,t,l,touch);u+=touch[0];v+=touch[1];}
+    if(!craft&&!guardian){cosmicBrush(u,v,aspect,brush,t,l,touch);u+=touch[0];v+=touch[1];}
     if(Math.abs(u)>1.03||Math.abs(v)>1.03)continue;
-    sz*=weather?1.33:craft?1.20:(l===16||l===17)?1.24*Math.max(.90,Math.min(2.1,(l===17?1500:115)/Math.max(5,depth))):(l===9||l===15||l===28)?Math.max(.68,Math.min(2.1,1700/Math.max(100,depth))):l===12?.82:l===13?1.35:Math.max(.88,Math.min(2.6,122/Math.max(8,depth)));
+    sz*=guardian?1.30:neighbor?1.04:weather?1.33:craft?1.20:(l===16||l===17)?1.24*Math.max(.90,Math.min(2.1,(l===17?1500:115)/Math.max(5,depth))):(l===9||l===15||l===28)?Math.max(.68,Math.min(2.1,1700/Math.max(100,depth))):l===12?.82:l===13?1.35:Math.max(.88,Math.min(2.6,122/Math.max(8,depth)));
     sz*=pixelRatio;
     const px=Math.round((u*.5+.5)*w),py=Math.round((.5-v*.5)*h),amount=level*Math.min(255,154+51*sz);
     const f=audio.energy*Math.min(1,Math.abs(pressure)*2.1)*.52,tint=pressure>0?[.63,1,.92]:[.61,.55,1];
@@ -418,7 +440,7 @@ function software(canvas,ctx,base){
     }
    }
   }
-  if(outer){cosmicBatch(outer.environment,-1);cosmicBatch(outer.galaxy,fades.galaxy);cosmicBatch(outer.system,fades.system);cosmicBatch(outer.fauna,-1);cosmicBatch(outer.expansion,-1);}
+  if(outer){cosmicBatch(outer.group,-1);cosmicBatch(outer.environment,-1);cosmicBatch(outer.galaxy,fades.galaxy);cosmicBatch(outer.system,fades.system);cosmicBatch(outer.fauna,-1);cosmicBatch(outer.expansion,-1);cosmicBatch(outer.dragon,-1);}
   if(fades.local>.001){batch(base);batch(settled);batch(pts);}
   ctx.putImageData(image,0,0);
 
