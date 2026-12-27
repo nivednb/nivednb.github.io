@@ -27,7 +27,7 @@ if(pilotLink&&flightDialog&&flightFrame&&typeof flightDialog.showModal==='functi
   if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return;
   e.preventDefault();flightScroll=window.scrollY;previousOverflow=document.documentElement.style.overflow;
   flightOpen=true;scene.dataset.flight='active';pilotLink.setAttribute('aria-expanded','true');
-  document.documentElement.style.overflow='hidden';flightFrame.src=pilotLink.href+'?embed=1';
+  document.documentElement.style.overflow='hidden';flightFrame.src=pilotLink.href+'?embed=1&v=canvas2';
   flightDialog.showModal();
  });
  el('flight-close').addEventListener('click',()=>flightDialog.close());
