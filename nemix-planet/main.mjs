@@ -10,7 +10,7 @@ import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
 import {landscape,interspace,resonantInterior,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=life3';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=cluster3';
+import {renderer} from './renderer.mjs?v=nebula1';
 import {aurora,ecology,receiveFauna} from './ecology.mjs?v=cosmiclife2';
 import {listening,silentField,testInput} from './listening.mjs?v=life3';
 
@@ -20,6 +20,23 @@ const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
 const el=id=>document.getElementById(id);
 const readout=el('state'),fallback=el('fallback');
+const pilotLink=el('pilot-link'),flightDialog=el('flight-dialog'),flightFrame=el('flight-frame');
+let flightOpen=false,flightScroll=0,previousOverflow='';
+if(pilotLink&&flightDialog&&flightFrame&&typeof flightDialog.showModal==='function'){
+ pilotLink.addEventListener('click',e=>{
+  if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return;
+  e.preventDefault();flightScroll=window.scrollY;previousOverflow=document.documentElement.style.overflow;
+  flightOpen=true;scene.dataset.flight='active';pilotLink.setAttribute('aria-expanded','true');
+  document.documentElement.style.overflow='hidden';flightFrame.src=pilotLink.href+'?embed=1';
+  flightDialog.showModal();
+ });
+ el('flight-close').addEventListener('click',()=>flightDialog.close());
+ flightDialog.addEventListener('close',()=>{
+  flightOpen=false;scene.dataset.flight='inactive';flightFrame.src='about:blank';
+  document.documentElement.style.overflow=previousOverflow;window.scrollTo({top:flightScroll,behavior:'instant'});
+  pilotLink.setAttribute('aria-expanded','false');pilotLink.focus({preventScroll:true});
+ });
+}
 const gates={mind:el('mind'),pod:el('pod')};
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let small=innerWidth<660;
@@ -119,7 +136,7 @@ function boot(force){
  // A lost WebGL context cannot be reused as Canvas 2D.
  if(force&&rendererState?.mode==='webgl')previous.replaceWith(previous.cloneNode());
  rendererState=renderer(el('world'),full,portable,force,()=>boot(true));
- scene.dataset.renderer=rendererState.mode;resize();
+ scene.dataset.renderer=rendererState.mode;scene.dataset.nebulaParticles=rendererState.nebulaCount??0;resize();
 }
 function resize(){
  const w=scene.clientWidth,h=scene.clientHeight;
@@ -316,7 +333,7 @@ function drawSelection(now){
 }
 function render(now){
  requestAnimationFrame(render);
- if(document.hidden){last=now;expeditionClock=now;return;}
+ if(document.hidden||flightOpen){last=now;expeditionClock=now;return;}
  const gap=rendererState.mode==='webgl'?22:32;
  if(now-painted<gap)return;
  const dt=Math.max(0,Math.min(50,now-(last||now)));
@@ -426,3 +443,4 @@ function render(now){
  }
 }
 requestAnimationFrame(render);
+

@@ -1,3 +1,4 @@
+import {createIonizedNebula} from './ionized-nebula.mjs?v=nebula1';
 import {cosmicWave,cosmicBrush} from './resonance.mjs?v=group1';
 import {warpSample,warpGLSL,bandSlot,stretchNear} from './warp.mjs?v=stretch8';
 import {acousticDisplacement,planetPressure,silentField} from './listening.mjs?v=life3';
@@ -268,6 +269,7 @@ function gpu(canvas,gl,base){
  gl.useProgram(prog);
  const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
  slots.forEach(i=>gl.enableVertexAttribArray(i));
+ let nebula=null;try{nebula=createIonizedNebula(gl,canvas);}catch(error){console.warn('Ionized nebula unavailable; preserving existing renderer.',error);}
  const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow','cosmic','soundEnergy','soundPhase','soundWave[0]','bodies[0]','neighbors[0]','neighborNormals[0]','groupFade'].map(k=>[k,gl.getUniformLocation(prog,k)]));
  const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer(),galaxy=gl.createBuffer(),solar=gl.createBuffer(),swimmers=gl.createBuffer(),weatherBuffer=gl.createBuffer(),fleetBuffer=gl.createBuffer(),groupBuffer=gl.createBuffer(),dragonBuffer=gl.createBuffer(),emptyBodies=new Float32Array(20);let prior,priorGalaxy,priorEnvironment,priorGroup;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
  gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -276,8 +278,9 @@ function gpu(canvas,gl,base){
   slots.forEach((s,i)=>gl.vertexAttribPointer(s,3,gl.FLOAT,false,stride*4,i*12));
   gl.drawArrays(gl.POINTS,0,count);
  }
- return {mode:'webgl',draw(c,t,brush,pts,ratio,settled,audio=silence,outer=null){
+ return {mode:'webgl',nebulaCount:nebula?.count??0,draw(c,t,brush,pts,ratio,settled,audio=silence,outer=null){
   gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
+  if(nebula){slots.forEach(i=>gl.disableVertexAttribArray(i));nebula.draw(c,ratio);gl.useProgram(prog);slots.forEach(i=>gl.enableVertexAttribArray(i));}
   for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
   gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
   gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
@@ -492,3 +495,4 @@ export function renderer(canvas,base,smallBase,force,onFallback){
  if(!ctx)throw Error('No graphics context is available');
  return {...software(canvas,ctx,smallBase),canvas};
 }
+

@@ -1,0 +1,27 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const s=Array.from(fs.readFileSync(process.argv[2]||require('path').join(__dirname,'../nemix-planet/flight/index.html'),'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)).sort((a,b)=>b[1].length-a[1].length)[0][1].replace('const held=new Set()','globalThis.__state=state;const held=new Set()');
+let id=0,tick,program,uniforms=[],draw=[];const gl={
+ VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,ARRAY_BUFFER:5,STATIC_DRAW:6,FLOAT:7,COLOR_BUFFER_BIT:8,DEPTH_BUFFER_BIT:16,DEPTH_TEST:17,BLEND:18,SRC_ALPHA:19,ONE:20,TRIANGLES:21,POINTS:22,LINES:23,
+ createShader:()=>({id:++id}),shaderSource(){},compileShader(){},getShaderParameter:()=>true,getShaderInfoLog:()=>'',createProgram:()=>({id:++id}),attachShader(){},linkProgram(){},getProgramParameter:()=>true,getProgramInfoLog:()=>'',createBuffer:()=>({id:++id}),bindBuffer(){},bufferData(){},
+ getUniformLocation:(p,n)=>({p:p.id,n}),getAttribLocation:()=>0,uniform1f:(l,x)=>uniforms.push([l.n,x]),uniform3fv(){},enableVertexAttribArray(){},disableVertexAttribArray(){},vertexAttribPointer(){},useProgram:p=>program=p.id,viewport(){},clearColor(){},clear(){},enable(){},disable(){},blendFunc(){},depthMask(){},drawArrays:(...args)=>draw.push(args)};
+function evt(){return {listeners:{},addEventListener(n,f){(this.listeners[n]??=[]).push(f)},fire(n,e={}){e.preventDefault??=()=>{};(this.listeners[n]||[]).forEach(f=>f(e))}}}
+const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,{...evt(),style:{},checked:['tf2-lines','tf2-cut'].includes(id),hidden:true,setAttribute(){},getBoundingClientRect:()=>({width:390,height:400}),getContext:()=>gl,value:'',dataset:{},tagName:'DIV',capture:[],setPointerCapture(id){this.capture.push(id)}});return elements.get(id)};
+const buttons=['left','right','up','down','faster','slower'].map(key=>{let e=get(key);e.dataset.hold=key;return e});
+const root={...evt(),querySelector:s=>get(s.slice(1)),querySelectorAll:()=>buttons,contains:()=>true},doc={...evt(),getElementById:()=>root},win=evt();
+const ctx={document:doc,window:win,devicePixelRatio:2,matchMedia:x=>({matches:x.includes('max-width')}),ResizeObserver:class{observe(){}},requestAnimationFrame:f=>tick=f,Math,Float32Array,console,WeakMap,Map,Set};
+vm.createContext(ctx);vm.runInContext(s,ctx);const st=ctx.__state;let time=100;const step=(n=1)=>{for(let i=0;i<n;i++)tick(time+=16.67)};
+step(60);assert(st.dist>6&&st.pos[2]<-5);console.log('PASS autoplay advances',st.dist.toFixed(2));
+get('tf2-play').onclick();let p=st.pos.slice();step(30);assert.deepEqual(st.pos,p);assert(get('tf2-flight').textContent.startsWith('0.0 m/s'));console.log('PASS pause freezes position and HUD');
+get('tf2-play').onclick();step(30);assert.notDeepEqual(st.pos,p);console.log('PASS resume advances');
+const canvas=get('tf2-world');let hd=st.heading,fp=st.flightPitch;
+canvas.fire('pointerdown',{pointerId:1,clientX:10,clientY:20});canvas.fire('pointermove',{pointerId:1,clientX:60,clientY:60});canvas.fire('pointerup',{pointerId:1});assert(st.heading<hd&&st.flightPitch<fp);assert(canvas.capture.includes(1));console.log('PASS pilot drag steers heading and pitch');
+get('tf2-orbit').onclick();let old=st.orbitYaw, hd2=st.heading;canvas.fire('pointerdown',{pointerId:2,clientX:10,clientY:20});canvas.fire('pointermove',{pointerId:2,clientX:70,clientY:20});canvas.fire('pointerup',{pointerId:2});assert(st.orbitYaw<old&&st.heading===hd2);console.log('PASS inspect drag camera only');
+let zoom=st.zoom;canvas.fire('pointerdown',{pointerId:3,clientX:0,clientY:0});canvas.fire('pointerdown',{pointerId:4,clientX:100,clientY:0});canvas.fire('pointermove',{pointerId:4,clientX:150,clientY:0});canvas.fire('pointercancel',{pointerId:4});canvas.fire('pointerup',{pointerId:3});assert(st.zoom>zoom);console.log('PASS pinch zoom and cancel');
+get('tf2-physics').checked=true;get('tf2-physics').onchange();step();assert(get('tf2-warp').disabled);assert(uniforms.filter(x=>x[0]==='uLens').slice(-4).every(x=>x[1]===0));console.log('PASS physical mode zero optical warp');
+get('tf2-physics').checked=false;get('tf2-physics').onchange();step();assert(!get('tf2-warp').disabled);assert(uniforms.filter(x=>x[0]==='uLens').slice(-4).some(x=>x[1]>0));console.log('PASS hypothetical mode restores effect');
+get('tf2-sector').onchange({target:{value:'2'}});step();assert(st.sector===2);assert(draw.filter(x=>x[0]===22).at(-1)[2]<52000);console.log('PASS sector transitions to sparse buffer');
+get('tf2-brake').onclick();let d=st.dist;step(10);assert(st.speed===0&&st.velocity===0&&st.dist===d);console.log('PASS brake stops travel');let y=st.pos[1],d0=st.dist;buttons[2].fire('pointerdown',{pointerId:8});step(30);buttons[2].fire('pointerup',{pointerId:8});assert(st.pos[1]>y&&st.dist>d0);assert(Math.abs((st.pos[1]-y)-(st.dist-d0))<.001);console.log('PASS altitude traveling distance');
+let hd3=st.heading;buttons[0].fire('pointerdown',{pointerId:9});step(12);buttons[0].fire('pointercancel',{pointerId:9});assert(st.heading<hd3);let hd4=st.heading;step(5);assert(st.heading===hd4);console.log('PASS mobile hold/ release cancel');
+root.fire('pointerdown');win.fire('keydown',{key:'w',target:{tagName:'DIV'}});step(20);win.fire('keyup',{key:'w'});assert(st.speed>0);console.log('PASS keyboard accelerates');
+get('tf2-reset').onclick();assert(st.dist===0&&st.pos.every(x=>x===0)&&st.speed===7);console.log('PASS reset flight');
+console.log('completed',draw.length,'draw calls');

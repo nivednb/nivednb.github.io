@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#080914"><title>Nemix · Torus Field Flight</title><meta name="description" content="Explore a procedurally generated ionized nebula with a conceptual toroidal plasma spacecraft."><style>
+:root{color-scheme:dark;--text:#f4eef5;--mute:#aca9c5;--edge:rgba(220,219,255,.21);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#080914;color:var(--text);overscroll-behavior-x:none}
+[hidden]{display:none!important}.flight-header{display:flex;align-items:center;justify-content:space-between;padding:18px max(16px,4vw);border-bottom:1px solid var(--edge)}
+.flight-header a{color:inherit;text-decoration:none}.flight-header strong{font:600 12px/1 ui-monospace,monospace;letter-spacing:.18em}.flight-header a{font-size:13px;color:#c5d8f6;padding:10px 0}
+#torus-flight-v2{max-width:1600px;margin:0 auto;padding:12px max(12px,3vw) max(20px,env(safe-area-inset-bottom))}#torus-flight-v2 .stage{border:1px solid #b5c5fc24}
+#torus-flight-v2 .btn{min-height:44px;padding:8px 14px;border:1px solid #cfccff35;background:#15172c;color:#eeeefd;border-radius:6px;cursor:pointer;font-family:inherit;font-size:13px;font-weight:500;line-height:1.2;touch-action:manipulation}
+#torus-flight-v2 .btn[aria-pressed=true]{border-color:#9cdbfc;background:#18364e;color:#b8efff}
+#torus-flight-v2 .btn:focus-visible,#torus-flight-v2 input:focus-visible,#torus-flight-v2 select:focus-visible{outline:2px solid #a9e3ff;outline-offset:3px}
+#torus-flight-v2 .viz-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#torus-flight-v2 .text-small{font-size:12px}#torus-flight-v2 .text-muted{color:var(--mute)}
+#torus-flight-v2 .tabular-nums{font-variant-numeric:tabular-nums}
+#torus-flight-v2 .form-label{display:block;color:#d9d7e9;font-size:13px;min-width:0}
+#torus-flight-v2 .form-range{width:100%;margin:5px 0 0;accent-color:#91c8f3;height:28px}
+#torus-flight-v2 .form-select{display:block;width:100%;padding:10px;background:#15172c;border:1px solid #cfccff35;border-radius:6px;color:#eeeeff;font:inherit;min-height:44px}
+#torus-flight-v2 .form-check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px}
+#torus-flight-v2 .form-check-input{width:18px;height:18px;accent-color:#89d4fb}
+#torus-flight-v2 .stage canvas{height:clamp(340px,64dvh,760px)}
+@media(max-width:600px){#torus-flight-v2{padding:8px 10px max(20px,env(safe-area-inset-bottom))}#torus-flight-v2 .stage canvas{height:clamp(300px,52dvh,540px)}#torus-flight-v2 .flight-tools{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}#torus-flight-v2 .flight-tools #tf2-brake{grid-column:span 6}#torus-flight-v2 .flight-tools .btn{padding:4px;min-width:0}#torus-flight-v2 .sliders{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px}#torus-flight-v2 .modebar .btn{padding:8px 11px}.flight-header{padding:8px 14px}}
+@media(max-width:340px){#torus-flight-v2 .sliders{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+body.embedded .flight-header{display:none}
+</style></head>
+<body><header class="flight-header"><strong>NEMIX / TORUS FIELD FLIGHT</strong><a href="/" target="_top">← Return to Nemix</a></header>
+<script>if(new URLSearchParams(location.search).get('embed')==='1')document.body.classList.add('embedded');</script>
+<div id="torus-flight-v2">
+ <style>
+  #torus-flight-v2{display:flex;flex-direction:column;gap:12px}
+  #torus-flight-v2 .stage{position:relative;overflow:hidden;border-radius:12px;background:#070a15;isolation:isolate}
+  #torus-flight-v2 canvas{display:block;width:100%;height:clamp(340px,64vw,540px);touch-action:none;cursor:grab}
+  #torus-flight-v2 canvas:active{cursor:grabbing}
+  #torus-flight-v2 .hud{position:absolute;left:14px;top:14px;color:#e2edfa;pointer-events:none;max-width:64%;text-shadow:0 1px 5px #000}
+  #torus-flight-v2 .hud div+div{margin-top:5px}
+  #torus-flight-v2 .hud small{color:#acbfd9}
+  #torus-flight-v2 .stage-hint{position:absolute;left:14px;bottom:12px;color:#d0ddef;text-shadow:0 1px 5px #000;pointer-events:none;max-width:90%}
+  #torus-flight-v2 .flight-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  #torus-flight-v2 .sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 20px}
+  #torus-flight-v2 .label-line{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  #torus-flight-v2 .switches{display:flex;gap:8px 18px;flex-wrap:wrap}
+  #torus-flight-v2 .modebar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  #torus-flight-v2 .modebar .viz-row{gap:6px}
+  #torus-flight-v2 .flight-tools .btn{min-width:42px}
+  #torus-flight-v2 .flight-tools .btn[data-hold]{touch-action:none;user-select:none}
+  #torus-flight-v2 .error{position:absolute;inset:30% 16px auto;text-align:center;color:#e2edfa}
+  @media(max-width:420px){#torus-flight-v2 .sliders{grid-template-columns:1fr}#torus-flight-v2 .hud{left:10px;top:10px}#torus-flight-v2 .stage-hint{left:10px}}
+ </style>
+ <div class="stage">
+  <canvas id="tf2-world" aria-label="Interactive spacecraft flying through clouds of multicolored 3D dust particles. Drag to pilot or orbit the craft."></canvas>
+  <div class="hud">
+   <div>TORUS / FIELD FLIGHT</div>
+   <div><small id="tf2-region">IONIZED NEBULA</small></div>
+   <div class="tabular-nums text-small" id="tf2-flight">0.0 m/s · 0 m traveled</div>
+   <div class="text-small" id="tf2-warpstate">Hypothetical optical distortion</div>
+  </div>
+  <div class="stage-hint text-small" id="tf2-hint">Drag to steer · W/S thrust · A/D yaw · Q/E altitude</div>
+  <div class="error" id="tf2-error" hidden role="alert"></div>
+ </div>
+ <div class="modebar">
+  <div class="viz-row" role="group" aria-label="Camera control">
+   <button type="button" class="btn" id="tf2-pilot" aria-pressed="true">Pilot</button>
+   <button type="button" class="btn" id="tf2-orbit" aria-pressed="false">Inspect</button>
+   <button type="button" class="btn" id="tf2-play" aria-pressed="true">Pause</button>
+  </div>
+  <button type="button" class="btn" id="tf2-reset">Reset flight</button>
+ </div>
+ <div class="flight-tools" role="group" aria-label="Flight controls">
+  <button type="button" class="btn" data-hold="left" aria-label="Turn left">←</button>
+  <button type="button" class="btn" data-hold="right" aria-label="Turn right">→</button>
+  <button type="button" class="btn" data-hold="up" aria-label="Ascend">↑</button>
+  <button type="button" class="btn" data-hold="down" aria-label="Descend">↓</button>
+  <button type="button" class="btn" data-hold="faster" aria-label="Accelerate">+</button>
+  <button type="button" class="btn" data-hold="slower" aria-label="Decelerate">−</button>
+  <button type="button" class="btn" id="tf2-brake">Brake</button>
+ </div>
+ <div class="sliders">
+  <label class="form-label"><div class="label-line"><span>Cruise speed</span><span class="tabular-nums" id="tf2-speedval">7 m/s</span></div><input class="form-range" id="tf2-speed" type="range" min="0" max="35" value="7" step="1"></label>
+  <label class="form-label"><div class="label-line"><span>Illustrative distortion</span><span class="tabular-nums" id="tf2-warpval">75%</span></div><input class="form-range" id="tf2-warp" type="range" min="0" max="100" value="75" step="1"></label>
+  <label class="form-label"><div class="label-line"><span>Environment</span></div><select class="form-select" id="tf2-sector"><option value="0">Ionized nebula</option><option value="1">Color-separated dust streams</option><option value="2">Sparse stars</option></select></label>
+  <label class="form-label"><div class="label-line"><span>Magnetic field</span><span class="tabular-nums" id="tf2-bval">20 T</span></div><input class="form-range" id="tf2-b" type="range" min="0" max="30" value="20"></label>
+ </div>
+ <div class="switches">
+  <label class="form-check"><input class="form-check-input" id="tf2-lines" type="checkbox" checked><span class="form-check-label">Field lines</span></label>
+  <label class="form-check"><input class="form-check-input" id="tf2-cut" type="checkbox" checked><span class="form-check-label">Visible engine</span></label>
+  <label class="form-check"><input class="form-check-input" id="tf2-physics" type="checkbox"><span class="form-check-label">Physical-scale curvature (no visible warp)</span></label>
+ </div>
+ <div class="text-small text-muted" id="tf2-legend">Orange plasma · cyan coils · violet schematic field · colored dust</div>
+ <script>
+ (() => {
+ 'use strict';
+ const root=document.getElementById('torus-flight-v2'), get=id=>root.querySelector('#tf2-'+id), canvas=get('world');
+ const PI=Math.PI, TAU=2*PI, clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+ const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,s)=>a.map(v=>v*s), dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], norm=a=>mul(a,1/(Math.hypot(...a)||1));
+ const rotate=(a,t)=>[a[0]*Math.cos(t)+a[2]*Math.sin(t),a[1],-a[0]*Math.sin(t)+a[2]*Math.cos(t)];
+ let state={pos:[0,0,0],heading:.15,flightPitch:0,orbitYaw:.70,orbitPitch:.40,zoom:1,speed:7,velocity:7,dist:0,time:0,warp:.75,B:20,sector:0,playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,mode:'pilot'};
+ const held=new Set(),keys=new Set();let pointer=null,last=0,frame=0,lastHUD=0,renderDirty=true;
+ function headingVector(){return [Math.sin(state.heading)*Math.cos(state.flightPitch),Math.sin(state.flightPitch),-Math.cos(state.heading)*Math.cos(state.flightPitch)]}
+ function camera(){let yaw=state.orbitYaw-state.heading,p=state.orbitPitch,d=11.2/state.zoom;
+   let eye=[Math.sin(yaw)*Math.cos(p)*d,Math.sin(p)*d,Math.cos(yaw)*Math.cos(p)*d];
+   let back=norm(eye),right=norm(cross([0,1,0],back)),up=cross(back,right);return {eye,right,up,back}}
+ function sync(){
+   get('speed').value=Math.round(state.speed);get('speedval').textContent=Math.round(state.speed)+' m/s';
+   get('warpval').textContent=Math.round(state.warp*100)+'%';get('bval').textContent=state.B+' T';
+   get('warp').disabled=get('physics').checked;get('warpstate').textContent=get('physics').checked?'Physical scale · negligible visible curvature':'Hypothetical optical distortion';
+   get('region').textContent=['IONIZED NEBULA','DUST STREAMS','STAR FIELD'][state.sector];
+   get('pilot').setAttribute('aria-pressed',state.mode==='pilot');get('orbit').setAttribute('aria-pressed',state.mode==='orbit');
+   get('play').textContent=state.playing?'Pause':'Resume';get('play').setAttribute('aria-pressed',state.playing);
+   get('hint').textContent=state.mode==='pilot'?(matchMedia('(pointer: coarse)').matches?'Drag to steer · use flight controls below':'Drag to steer · W/S thrust · A/D yaw · Q/E altitude'):'Drag to orbit · scroll or pinch to zoom';
+   renderDirty=true;
+ }
+ function update(dt){
+   const on=(x,k)=>held.has(x)||keys.has(k);
+   if(on('left','a'))state.heading-=dt*.9;
+   if(on('right','d'))state.heading+=dt*.9;
+   let climb=(Number(on('up','q'))-Number(on('down','e')))*dt*5;
+   if(on('faster','w'))state.speed=clamp(state.speed+dt*14,0,35);
+   if(on('slower','s'))state.speed=clamp(state.speed-dt*14,0,35);
+   state.velocity+=(state.speed-state.velocity)*Math.min(1,dt*2);
+   let dp=mul(headingVector(),state.velocity*dt);dp[1]+=climb;state.pos=add(state.pos,dp);state.dist+=Math.hypot(...dp);state.time+=dt;
+ }
+ get('speed').oninput=e=>{state.speed=+e.target.value;sync()};get('warp').oninput=e=>{state.warp=+e.target.value/100;sync()};get('b').oninput=e=>{state.B=+e.target.value;sync()};get('sector').onchange=e=>{state.sector=+e.target.value;sync()};
+ get('pilot').onclick=()=>{state.mode='pilot';state.orbitYaw=.70;state.orbitPitch=.40;sync()};get('orbit').onclick=()=>{state.mode='orbit';sync()};get('play').onclick=()=>{state.playing=!state.playing;sync()};
+ get('brake').onclick=()=>{state.speed=state.velocity=0;sync()};
+ get('reset').onclick=()=>{Object.assign(state,{pos:[0,0,0],heading:.15,flightPitch:0,orbitYaw:.70,orbitPitch:.40,zoom:1,speed:7,velocity:7,dist:0,time:0});sync()};
+ for(const id of ['lines','cut','physics'])get(id).onchange=sync;
+ for(const el of root.querySelectorAll('[data-hold]')){let key=el.dataset.hold;el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);held.add(key);if(!state.playing){state.playing=true;sync()}});for(const n of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(n,()=>held.delete(key));el.addEventListener('click',e=>{if(e.detail!==0)return; // keyboard activation
+  if(key==='left')state.heading-=.17;if(key==='right')state.heading+=.17;if(key==='up')state.pos[1]+=2;if(key==='down')state.pos[1]-=2;if(key==='faster')state.speed=clamp(state.speed+3,0,35);if(key==='slower')state.speed=clamp(state.speed-3,0,35);sync();});}
+ const pts=new Map();let pinch=0;
+ canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){let a=[...pts.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])}});
+ canvas.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;let p=pts.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1];pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){let a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch>0)state.zoom=clamp(state.zoom*d/pinch,.60,1.9);pinch=d}else if(state.mode==='pilot'){state.heading-=dx*.006;state.flightPitch=clamp(state.flightPitch-dy*.004,-.72,.72)}else{state.orbitYaw-=dx*.008;state.orbitPitch=clamp(state.orbitPitch+dy*.006,-1.15,1.25)}renderDirty=true});
+ const stop=e=>{pts.delete(e.pointerId);pinch=0};canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas.addEventListener('wheel',e=>{e.preventDefault();state.zoom=clamp(state.zoom*Math.exp(-e.deltaY*.001),.60,1.9);renderDirty=true},{passive:false});
+ let engaged=false;root.addEventListener('pointerdown',()=>engaged=true);root.addEventListener('focusin',()=>engaged=true);
+ document.addEventListener('pointerdown',e=>{if(!root.contains(e.target)){engaged=false;keys.clear()}});
+ window.addEventListener('keydown',e=>{if(!engaged||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;let k=e.key.toLowerCase();if(['w','a','s','d','q','e'].includes(k)){e.preventDefault();keys.add(k);if(!state.playing){state.playing=true;sync()}}});
+ window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();held.clear()});
+ // WebGL renderer: the world persists in a periodic volume; the craft stays in local coordinates.
+ const gl=canvas.getContext('webgl',{antialias:true,alpha:false,depth:true,powerPreference:'high-performance'});
+ if(!gl){get('error').hidden=false;get('error').textContent='3D acceleration unavailable on this device.';return}
+ const VS_BG=`
+ attribute vec2 aPos;varying vec2 vUV;
+ void main(){vUV=aPos;gl_Position=vec4(aPos,0.,1.);}
+ `;
+ const FS_BG=`
+ precision highp float;varying vec2 vUV;uniform vec3 uRight,uUp,uBack,uTravel,uForward;uniform float uAspect,uSector,uLens,uLensRadius,uVel;
+ float hash(vec3 p){p=fract(p*.3183099+vec3(.11,.29,.47));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+ float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+ void main(){vec2 xy=vUV*vec2(uAspect,1.);vec2 dir=vec2(dot(uForward,uRight),dot(uForward,uUp));vec2 center=dir*.13*uVel*uLensRadius;vec2 offset=xy-center;float r=length(offset);float shift=uLens*.40*exp(-pow((r-uLensRadius*.92)/(uLensRadius*.68),2.));xy=center+offset/(1.+shift);vec3 d=normalize(uRight*xy.x*.61+uUp*xy.y*.61-uBack);
+ vec3 c=vec3(.016,.022,.044);vec3 p=d*5.2+uTravel*.014;float f=.50*n(p)+.27*n(p*2.1)+.14*n(p*4.3)+.09*n(p*8.6);float knots=n(p*.54+12.);float g=pow(max(0.,f-.24),1.45);float vein=pow(max(0.,1.-abs(n(p*.88+3.)-.5)*2.),5.);vec3 neb=mix(vec3(.22,.045,.46),vec3(.025,.35,.48),smoothstep(.27,.73,knots));neb=mix(neb,vec3(.52,.14,.045),smoothstep(.55,.89,n(p*.62+6.))*.65);float mult=uSector>1.5?.15:uSector>.5?.48:1.;c+=neb*(g*2.5+vein*.12)*mult;c+=vec3(.19,.07,.035)*pow(max(0.,n(p*.65+4.)-.31),1.8)*mult;float edge=exp(-pow((r-uLensRadius*1.25)/(uLensRadius*.11),2.));c+=vec3(.09,.17,.27)*edge*uLens*.20;c*=1.-.18*dot(vUV,vUV);gl_FragColor=vec4(c,1.);}
+ `;
+ const HEAD=`
+ uniform vec3 uEye,uRight,uUp,uBack;uniform float uAspect,uFocal;
+ vec4 project(vec3 p){vec3 v=p-uEye;float z=-dot(v,uBack);return vec4(dot(v,uRight)*uFocal/uAspect,dot(v,uUp)*uFocal,(z-.12)*1.001-.12,z);}
+ `;
+ const VS_DUST=`
+ precision highp float;attribute vec3 aPos,aColor;attribute float aSize,aAlpha;
+ uniform vec3 uTravel,uForward;uniform float uLens,uB,uDPR,uHeight,uSector,uHaze,uVel;
+ varying vec3 vColor;varying float vAlpha;
+ `+HEAD+`
+ void main(){vec3 p=mod(aPos-uTravel+vec3(48.),96.)-vec3(48.);float orig=length(p);
+ float strength=uLens;vec3 d=normalize(p+vec3(.0001));float axis=dot(d,uForward);float local=exp(-pow((orig-(4.8+axis*1.2*uVel))/3.35,2.));p+=d*local*strength*2.35+uForward*local*strength*.48*uVel;vec4 q=project(p);float z=q.w;
+ if(z<.13){gl_Position=vec4(3.,3.,1.,1.);gl_PointSize=1.;vAlpha=0.;vColor=aColor;return;}
+ vec2 ndc=q.xy/z;vec2 x=ndc*vec2(uAspect,1.);
+ // Screen-space apparent deflection of points beyond the craft; radius tracks camera distance.
+ float dist=length(uEye);float radius=3.35*uFocal/dist;float behind=smoothstep(dist-1.6,dist+.8,z);vec2 center=vec2(dot(uForward,uRight),dot(uForward,uUp))*.13*uVel*radius;vec2 off=x-center;float r=length(off);
+ float f=exp(-pow((r-radius*.92)/max(.1,radius*.68),2.));x=center+off*(1.+strength*behind*.60*f);
+ q.xy=x/vec2(uAspect,1.)*z;gl_Position=q;
+ float fade=smoothstep(.35,2.0,orig)*(1.-smoothstep(39.,48.,abs(p.x)))*(1.-smoothstep(39.,48.,abs(p.y)))*(1.-smoothstep(39.,48.,abs(p.z)));
+ float size=aSize*uHeight/z*(uSector>1.5?1.35:2.55);
+ gl_PointSize=clamp(size,1.15*uDPR,24.*uDPR);vAlpha=aAlpha*fade*min(1.0,1.4*size)*uHaze*(uSector>1.5?1.35:2.2);vColor=aColor; }
+ `;
+ const FS_POINT=`
+ precision mediump float;varying vec3 vColor;varying float vAlpha;
+ void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;float a=exp(-r*r*5.)*(1.-smoothstep(.73,1.,r));gl_FragColor=vec4(vColor,a*vAlpha);}
+ `;
+ const VS_MESH=`
+ precision highp float;attribute vec3 aPos,aNorm,aColor;attribute float aEmit;uniform float uHeading,uB,uTime;varying vec3 vNorm,vColor,vPos;varying float vEmit;
+ `+HEAD+`
+ vec3 rot(vec3 p){float c=cos(uHeading),s=sin(uHeading);return vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);}
+ void main(){vPos=rot(aPos);vNorm=rot(aNorm);vColor=aColor;vEmit=aEmit;gl_Position=project(vPos);}
+ `;
+ const FS_MESH=`
+ precision highp float;varying vec3 vNorm,vColor,vPos;varying float vEmit;uniform vec3 uEye;uniform float uB,uTime;
+ void main(){vec3 N=normalize(vNorm),V=normalize(uEye-vPos);vec3 L=normalize(vec3(-.6,.9,.45));float diff=max(dot(N,L),0.);float spec=pow(max(dot(N,normalize(L+V)),0.),38.);float rim=pow(1.-max(dot(N,V),0.),3.0);vec3 color=vColor*(.23+.72*diff)+vec3(.75,.85,1.)*spec*.55+vec3(.15,.43,.65)*rim*.35;
+ float em=vEmit*(.22+.78*uB/20.);float ang=atan(vPos.z,vPos.x);float pulse=.80+.20*sin(ang*13.+uTime*4.);color=mix(color,vColor*1.35*em*pulse,min(1.,em));gl_FragColor=vec4(color,1.);}
+ `;
+ const VS_LINE=`
+ precision highp float;attribute vec3 aPos;attribute vec3 aColor;attribute float aAlpha;uniform float uHeading,uLens,uTime,uB;varying vec3 vColor;varying float vAlpha;
+ `+HEAD+`
+ void main(){float c=cos(uHeading),s=sin(uHeading);vec3 p=vec3(aPos.x*c+aPos.z*s,aPos.y,-aPos.x*s+aPos.z*c);gl_Position=project(p);vColor=aColor;vAlpha=aAlpha*min(1.,uB/16.)*(.75+.25*sin(uTime*1.8+length(p)));}
+ `;
+ const VS_PLASMA=`precision highp float;attribute vec3 aPos,aColor;attribute float aSize,aAlpha;uniform float uTime,uB,uHeading,uDPR;varying vec3 vColor;varying float vAlpha;`+HEAD+`void main(){float a=aPos.x+uTime*(1.1+.4*aSize),b=aPos.y+uTime*2.1;float r=1.94+aPos.z*cos(b);vec3 p=vec3(r*cos(a),aPos.z*sin(b),r*sin(a));float c=cos(uHeading),s=sin(uHeading);p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);gl_Position=project(p);gl_PointSize=(2.0+aSize*3.1)*uDPR;vColor=aColor;vAlpha=aAlpha*min(1.,uB/12.);}`;
+ const FS_LINE=`precision mediump float;varying vec3 vColor;varying float vAlpha;void main(){gl_FragColor=vec4(vColor,vAlpha);}`;
+ function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
+ function program(v,f){let p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,v));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p}
+ let bg,dust,mesh,line,plasma;try{bg=program(VS_BG,FS_BG);dust=program(VS_DUST,FS_POINT);mesh=program(VS_MESH,FS_MESH);line=program(VS_LINE,FS_LINE);plasma=program(VS_PLASMA,FS_POINT)}catch(e){get('error').hidden=false;get('error').textContent='3D scene could not initialize.';console.error(e);return}
+ const makebuf=a=>{let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);return b};
+ const quad=makebuf([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]);
+ const ul=new WeakMap(), al=new WeakMap();
+ function U(p,n){if(!ul.has(p))ul.set(p,new Map());let m=ul.get(p);if(!m.has(n))m.set(n,gl.getUniformLocation(p,n));return m.get(n)}
+ function A(p,n){if(!al.has(p))al.set(p,new Map());let m=al.get(p);if(!m.has(n))m.set(n,gl.getAttribLocation(p,n));return m.get(n)}
+ let enabled=new Set();function use(p,buf,attrs,stride){for(let i of enabled)gl.disableVertexAttribArray(i);enabled.clear();gl.useProgram(p);gl.bindBuffer(gl.ARRAY_BUFFER,buf);let off=0;for(let [n,size] of attrs){let loc=A(p,n);if(loc>=0){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,stride*4,off*4);enabled.add(loc)}off+=size}}
+ const uf=(p,n,x)=>gl.uniform1f(U(p,n),x),uv=(p,n,x)=>gl.uniform3fv(U(p,n),x);
+ let aspect=1, DPR=1,w=0,h=0;
+ function resize(){const r=canvas.getBoundingClientRect();DPR=Math.min(devicePixelRatio||1,1.6);w=Math.max(1,Math.round(r.width*DPR));h=Math.max(1,Math.round(r.height*DPR));canvas.width=w;canvas.height=h;aspect=w/h;gl.viewport(0,0,w,h);renderDirty=true}
+ new ResizeObserver(resize).observe(canvas);resize();
+ function common(p,cam){uv(p,'uEye',cam.eye);uv(p,'uRight',cam.right);uv(p,'uUp',cam.up);uv(p,'uBack',cam.back);uf(p,'uAspect',aspect);uf(p,'uFocal',1.64);uf(p,'uHeading',-state.heading);uf(p,'uTime',state.time);uf(p,'uB',state.B);uv(p,'uForward',headingVector());uf(p,'uVel',Math.min(1,state.velocity/18));uf(p,'uLensRadius',3.35*1.64/Math.hypot(...cam.eye));uf(p,'uSector',state.sector);uf(p,'uLens',get('physics').checked?0:state.warp*(state.B/20)**2);}
+ // Procedural Gaussian clusters, uniform dust, and long color-separated sheets.
+ let seed=103485;function rand(){seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296}function gauss(){return Math.sqrt(-2*Math.log(Math.max(.000001,rand())))*Math.cos(TAU*rand())}
+ const count=matchMedia('(max-width: 500px)').matches?72000:125000;
+ const palettes=[[.18,.75,1.],[.47,.23,1.],[1.,.32,.19],[.24,1.,.71],[.87,.55,1.],[.95,.76,.35]];
+ const buffers=[];
+ for(let sect=0;sect<3;sect++){
+  let N=sect===2?Math.floor(count*.32):count,data=new Float32Array(N*8);
+  let clusters=Array.from({length:18},(_,i)=>({c:i===0?[-9,2,-13]:i===1?[9,5,-11]:i===2?[-4,-3,8]:[(rand()-.5)*85,(rand()-.5)*75,(rand()-.5)*85],p:palettes[i%palettes.length],s:5+rand()*9}));
+  for(let i=0;i<N;i++){let p,col,s,a;let r=rand();if(sect===0&&i<Math.floor(N*.14)){let k=Math.floor(i/190)%80,t=(i%190)/189,x=-27+54*t,z=-6-Math.floor(k/10)*5.5+2.7*Math.sin(t*TAU*(1+k%2)+k*.82),y=(k%10-4.5)*2.65+2.4*Math.cos(t*TAU+k*.55);p=[x+gauss()*.20,y+gauss()*.25,z+gauss()*.28];col=palettes[(k+1)%6];s=.028+rand()*.035;a=.19+rand()*.24}else if(sect===1&&r<.36){let k=Math.floor(i/160)%120,t=(i%160)/159,z=-47+94*t,x=(k%12-5.5)*7.6+3.1*Math.sin(t*TAU*(1+k%3)+k*.9),y=(Math.floor(k/12)-4.5)*8+2.6*Math.cos(t*TAU+k*.55);p=[x+gauss()*.14,y+gauss()*.13,z];col=palettes[k%6];s=.025+rand()*.04;a=.21+rand()*.32}else if(sect===1&&r<.82){let k=i%6,x=(rand()-.5)*96,z=(rand()-.5)*96,y=(k-2.5)*12+3.1*Math.sin(z*.13+k)+gauss()*1.7;p=[x,y,z];col=palettes[k];s=.025+rand()*.04;a=.12+rand()*.32}
+   else if(sect===0&&r<.78){let c=clusters[i%clusters.length];p=[c.c[0]+gauss()*c.s,c.c[1]+gauss()*c.s*.62,c.c[2]+gauss()*c.s*1.35];col=c.p;s=.018+rand()*.055;a=.13+rand()*.31}
+   else{p=[(rand()-.5)*96,(rand()-.5)*96,(rand()-.5)*96];col=sect===2?[.6+rand()*.4,.65+rand()*.3,.8+rand()*.2]:palettes[i%palettes.length];s=.012+rand()*.035;a=.15+rand()*.60}
+   if(i%37===0){s*=2.0;a*=1.25}if(sect===0&&i%13===0){s*=3.7;a*=.36}for(let j=0;j<3;j++)p[j]=((p[j]+48)%96+96)%96-48;
+   data.set([...p,...col.map(k=>k*(.72+rand()*.28)),s,a],i*8);
+  }
+  buffers.push({buffer:makebuf(data),count:N});
+ }
+ // Craft meshes: smooth lathed alloy, exposed ring coils, luminous plasma torus.
+ const BODY=[.28,.34,.45],EDGE=[.43,.51,.63],DARK=[.12,.16,.23],COIL=[.08,.67,.95],PLASMA=[1.,.26,.035],LIGHT=[.18,.86,1.];
+ function push(out,p,n,c,e=0){out.push(...p,...n,...c,e)}
+ function quadMesh(out,a,b,c,d,na,nb,nc,nd,color,emit=0){push(out,a,na,color,emit);push(out,b,nb,color,emit);push(out,c,nc,color,emit);push(out,a,na,color,emit);push(out,c,nc,color,emit);push(out,d,nd,color,emit)}
+ function lathe(out,profile,N,color,emit=0){for(let j=0;j<profile.length-1;j++){
+  const p1=profile[j],p2=profile[j+1],dr=p2[0]-p1[0],dy=p2[1]-p1[1];
+  const p=(a,k)=>[profile[k][0]*Math.cos(a),profile[k][1],profile[k][0]*Math.sin(a)];
+  const n=a=>norm([dy*Math.cos(a),-dr,dy*Math.sin(a)]);
+  for(let i=0;i<N;i++){let a=i*TAU/N,b=(i+1)*TAU/N;quadMesh(out,p(a,j),p(b,j),p(b,j+1),p(a,j+1),n(a),n(b),n(b),n(a),color,emit)}
+ }}
+ function torus(out,R,r,y,N,M,color,emit=0){const p=(a,b)=>[(R+r*Math.cos(b))*Math.cos(a),y+r*Math.sin(b),(R+r*Math.cos(b))*Math.sin(a)];const n=(a,b)=>[Math.cos(b)*Math.cos(a),Math.sin(b),Math.cos(b)*Math.sin(a)];for(let i=0;i<N;i++)for(let j=0;j<M;j++){let a=i*TAU/N,b=(i+1)*TAU/N,c=j*TAU/M,d=(j+1)*TAU/M;quadMesh(out,p(a,c),p(b,c),p(b,d),p(a,d),n(a,c),n(b,c),n(b,d),n(a,d),color,emit)}}
+ function coil(out,a,R,r,tube){const rad=[Math.cos(a),0,Math.sin(a)],tan=[-Math.sin(a),0,Math.cos(a)],P=(u,w)=>add(add(mul(rad,R+r*Math.cos(u)),[0,r*Math.sin(u),0]),mul(N(u,w),tube)),N=(u,w)=>add(mul(add(mul(rad,Math.cos(u)),[0,Math.sin(u),0]),Math.cos(w)),mul(tan,Math.sin(w)));
+  for(let i=0;i<32;i++)for(let j=0;j<6;j++){let x=i*TAU/32,y=(i+1)*TAU/32,b=j*TAU/6,c=(j+1)*TAU/6;quadMesh(out,P(x,b),P(y,b),P(y,c),P(x,c),N(x,b),N(y,b),N(y,c),N(x,c),COIL,.27)}
+ }
+ const body=[],core=[],cover=[];
+ // Profile order from bottom center around the edge to top center gives outward-facing normals.
+ lathe(body,[[0,-.52],[.75,-.53],[1.40,-.56],[2.30,-.45],[3.02,-.16],[3.28,-.04],[3.25,.12],[2.98,.16],[2.71,-.05],[1.25,-.28],[0,-.28]],96,BODY);
+ torus(body,3.17,.055,.06,110,8,EDGE);torus(body,3.22,.034,-.045,110,6,LIGHT,.9);
+ torus(body,2.80,.045,-.20,96,6,LIGHT,.65);torus(body,2.45,.045,-.37,90,6,EDGE);
+ lathe(body,[[0,.54],[.46,.54],[.78,.41],[.86,.31],[.92,-.31],[0,-.31]],64,DARK);
+ lathe(core,[[0,-.31],[.57,-.31],[.59,.66],[.46,.82],[0,.82]],64,EDGE);
+ for(let i=0;i<14;i++)torus(core,.60,.028,-.26+i*.073,48,6,COIL,.52);
+ torus(core,1.94,.16,0,112,16,[.48,.105,.015],.76);torus(core,1.94,.09,0,112,10,[1.,.40,.035],1.0);
+ for(let i=0;i<18;i++)coil(core,i*TAU/18,1.94,.46,.046);
+ torus(core,2.54,.045,-.07,80,6,LIGHT,.24);
+ lathe(cover,[[3.10,.09],[2.91,.16],[2.39,.42],[1.8,.66],[1.25,.74],[.9,.61],[.74,.35]],96,BODY);
+ torus(cover,2.38,.035,.43,96,6,LIGHT,.52);torus(cover,1.23,.035,.72,72,6,EDGE);
+ // Cockpit dome (non-canonical concept, no reference artwork).
+ lathe(cover,[[.95,.57],[.79,.82],[.52,.98],[.21,1.03],[0,1.05]],72,[.10,.28,.40]);
+ function mb(d){return{buf:makebuf(d),n:d.length/10}}
+ const craft=mb(body),engine=mb(core),hull=mb(cover);
+ const lines=[];function seg(a,b,c,alpha){lines.push(...a,...c,alpha,...b,...c,alpha)}
+ function loop(fn,N,color,alpha){let prev=fn(0);for(let i=1;i<=N;i++){let p=fn(i/N);seg(prev,p,color,alpha);prev=p}}
+ for(let j=0;j<12;j++){let a=j*TAU/12;loop(t=>{let u=t*TAU,r=.48+3.9*Math.sin(u*.5)**2;return[r*Math.cos(a),2.55*Math.sin(u),r*Math.sin(a)]},96,[.52,.34,1.],.37)}
+ for(let j=0;j<9;j++)loop(t=>{let a=t*TAU*2,b=t*TAU*3+j*TAU/9,r=1.94+.54*Math.cos(b);return[r*Math.cos(a),.54*Math.sin(b),r*Math.sin(a)]},150,[.20,.76,1.],.42);
+ // Outer contour of the hypothetical field envelope.
+ for(let j=0;j<3;j++){let R=3.70+j*.36;loop(t=>{let a=t*TAU;return[R*Math.cos(a),.12+j*.035,R*Math.sin(a)]},128,[.49,.53,1.],.31)}
+ const lineBuffer=makebuf(lines),lineN=lines.length/7;const plasmaData=[];for(let i=0;i<5600;i++){let a=rand()*TAU,b=rand()*TAU,r=.13+rand()*.19;plasmaData.push(a,b,r,1.,.20+rand()*.65,.04+rand()*.27,rand(),.35+rand()*.55)}const plasmaBuffer=makebuf(plasmaData),plasmaN=plasmaData.length/8;
+ function drawMesh(m,cam){use(mesh,m.buf,[['aPos',3],['aNorm',3],['aColor',3],['aEmit',1]],10);common(mesh,cam);gl.drawArrays(gl.TRIANGLES,0,m.n)}
+ function render(){
+   const cam=camera(), lens=get('physics').checked?0:clamp(state.warp*(state.B/20)**2,0,1.8);
+   gl.viewport(0,0,w,h);gl.clearColor(.015,.02,.04,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+   use(bg,quad,[['aPos',2]],2);common(bg,cam);uv(bg,'uTravel',state.pos);uf(bg,'uLens',lens);gl.drawArrays(gl.TRIANGLES,0,6);
+   gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);drawMesh(craft,cam);drawMesh(engine,cam);if(!get('cut').checked)drawMesh(hull,cam);
+   // Depth-tested additive dust passes in front of the craft only if nearer to the camera.
+   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);let d=buffers[state.sector];use(dust,d.buffer,[['aPos',3],['aColor',3],['aSize',1],['aAlpha',1]],8);common(dust,cam);uv(dust,'uTravel',state.pos.map(x=>((x%96)+96)%96));uf(dust,'uLens',lens);uf(dust,'uDPR',DPR);uf(dust,'uHeight',h);uf(dust,'uHaze',1.0);gl.drawArrays(gl.POINTS,0,d.count);
+   if(get('cut').checked&&state.B>0){use(plasma,plasmaBuffer,[['aPos',3],['aColor',3],['aSize',1],['aAlpha',1]],8);common(plasma,cam);uf(plasma,'uDPR',DPR);gl.drawArrays(gl.POINTS,0,plasmaN)}
+   gl.depthMask(true);gl.disable(gl.BLEND);
+   if(get('lines').checked&&state.B>0){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);use(line,lineBuffer,[['aPos',3],['aColor',3],['aAlpha',1]],7);common(line,cam);gl.drawArrays(gl.LINES,0,lineN);gl.depthMask(true);gl.disable(gl.BLEND)}
+ }
+ let lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;get('error').hidden=false;get('error').textContent='Graphics context interrupted. Reopen this visualization to restart.'});
+ document.addEventListener('visibilitychange',()=>{last=0});
+ function tick(t){let dt=last?Math.min(.045,(t-last)/1000):0;last=t;if(state.playing){update(dt);renderDirty=true}if(renderDirty&&!lost){render();renderDirty=false}if(t-lastHUD>250){lastHUD=t;get('flight').textContent=(state.playing?state.velocity:0).toFixed(1)+' m/s · '+Math.round(state.dist)+' m traveled';if(Math.round(state.speed)!==+get('speed').value){get('speed').value=Math.round(state.speed);get('speedval').textContent=Math.round(state.speed)+' m/s'}}frame=requestAnimationFrame(tick)}
+ sync();frame=requestAnimationFrame(tick);
+ })();
+ </script>
+</div>
+
+<style>#torus-flight-v2 .stage canvas{height:clamp(340px,64dvh,760px)}@media(max-width:600px){#torus-flight-v2 .stage canvas{height:clamp(300px,52dvh,540px)}}</style>
+<p style="padding:0 16px 18px;margin:0;text-align:center;color:#aca9c5;font-size:12px">Concept simulator • optical displacement is illustrative, not a gravitational solution; flight is freely controlled.</p>
+</body></html>
