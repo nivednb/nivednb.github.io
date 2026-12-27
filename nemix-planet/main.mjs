@@ -10,40 +10,25 @@ import {receiveBlueprints,blueprintBytes} from './blueprints.mjs?v=blueprint7';
 import {makeWarp,spawnWarp} from './warp.mjs?v=stretch8';
 import {landscape,interspace,resonantInterior,lotus,lens,cameraPoint,facilityPoint,surface,point,clamp,smooth,mix} from './space.mjs?v=life3';
 import {city,authorization} from './civilization.mjs?v=blueprint7';
-import {renderer} from './renderer.mjs?v=nebula1';
+import {renderer} from './renderer.mjs?v=traveler1';
+import {travelerPose} from './torus-traveler.mjs?v=traveler1';
 import {aurora,ecology,receiveFauna} from './ecology.mjs?v=cosmiclife2';
 import {listening,silentField,testInput} from './listening.mjs?v=life3';
 
-import {cosmos,cosmicCamera,splitJourney,scrollFor,worlds,systemCenters,SYSTEM_STOP} from './cosmos.mjs?v=cluster3';
+import {cosmos,cosmicCamera,splitJourney,scrollFor,worlds,systemCenters,SYSTEM_STOP,PLANET_SHARE,GALAXY_STOP} from './cosmos.mjs?v=cluster3';
 
 const scene=document.querySelector('#window');
 const page=document.querySelector('#journey');
 const el=id=>document.getElementById(id);
 const readout=el('state'),fallback=el('fallback');
-const pilotLink=el('pilot-link'),flightDialog=el('flight-dialog'),flightFrame=el('flight-frame');
-let flightOpen=false,flightScroll=0,previousOverflow='';
-if(pilotLink&&flightDialog&&flightFrame&&typeof flightDialog.showModal==='function'){
- pilotLink.addEventListener('click',e=>{
-  if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return;
-  e.preventDefault();flightScroll=window.scrollY;previousOverflow=document.documentElement.style.overflow;
-  flightOpen=true;scene.dataset.flight='active';pilotLink.setAttribute('aria-expanded','true');
-  document.documentElement.style.overflow='hidden';flightFrame.src=pilotLink.href+'?embed=1&v=canvas2';
-  flightDialog.showModal();
- });
- el('flight-close').addEventListener('click',()=>flightDialog.close());
- flightDialog.addEventListener('close',()=>{
-  flightOpen=false;scene.dataset.flight='inactive';flightFrame.src='about:blank';
-  document.documentElement.style.overflow=previousOverflow;window.scrollTo({top:flightScroll,behavior:'instant'});
-  pilotLink.setAttribute('aria-expanded','false');pilotLink.focus({preventScroll:true});
- });
-}
 const gates={mind:el('mind'),pod:el('pod')};
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let small=innerWidth<660;
 const params=new URLSearchParams(location.search);
 const planetOnly=params.get('scope')==='planet';
 if(planetOnly)page.classList.add('planet-only');
-let environment=null,expeditionClock=0,groupMesh=null;
+let environment=null,expeditionClock=0,groupMesh=null,travelerPrevious=0,travelerMotion=0;
+const neutralView={yaw:0,pitch:0,roll:0,zoom:1};
 const neighbors=groupBodies(),normals=groupNormals(),dragonLife=cosmicDragon();
 let groupAxis={value:0,velocity:0},outerAxis={value:0,velocity:0},focusAxis={value:0,velocity:0},focus=null,focusAim=null,cosmicWorld=null,cosmicQuality=null,outerGoal=0;
 const scaleNav=el('scale-nav'),worldNav=el('world-nav'),homeBeacon=el('home-beacon');
@@ -333,7 +318,7 @@ function drawSelection(now){
 }
 function render(now){
  requestAnimationFrame(render);
- if(document.hidden||flightOpen){last=now;expeditionClock=now;return;}
+ if(document.hidden){last=now;expeditionClock=now;return;}
  const gap=rendererState.mode==='webgl'?22:32;
  if(now-painted<gap)return;
  const dt=Math.max(0,Math.min(50,now-(last||now)));
@@ -358,6 +343,11 @@ function render(now){
  const view=navigatorModel.step(dt*.001,raw,reduced.matches),aspect=cssSize.w/cssSize.h;
  const baseCamera=lens(view.progress,aspect,view,reduced.matches);
  camera=cosmicCamera(baseCamera,outerAxis.value,time,aspect,view,focusAim,clamp(focusAxis.value),groupAxis.value);
+ const journey=planetOnly?view.progress:PLANET_SHARE*view.progress+(GALAXY_STOP-PLANET_SHARE)*outerAxis.value+(1-GALAXY_STOP)*groupAxis.value;
+ const travelVelocity=Math.max(-1,Math.min(1,(journey-travelerPrevious)/Math.max(.001,dt*.001)*3));travelerPrevious=journey;
+ travelerMotion=mix(travelerMotion,travelVelocity,1-Math.exp(-dt*.008));
+ const reference=cosmicCamera(lens(view.progress,aspect,neutralView,reduced.matches),outerAxis.value,time,aspect,neutralView,focusAim,clamp(focusAxis.value),groupAxis.value);
+ camera.traveler=travelerPose(camera,journey,reduced.matches,reference,travelerMotion);
  const fades=camera.cosmos;
  const cosmicQ=rendererState.mode==='canvas'?'portable':small?'mobile':'full';
  const centers=systemCenters(time);
@@ -401,6 +391,7 @@ function render(now){
  if(frame++%5===0){
   scene.dataset.roads=simulation.shownRoads.size;scene.dataset.crew=simulation.world.agents.filter(a=>a.home<simulation.world.visibleLimit).length;
   scene.dataset.time=time.toFixed(2);scene.dataset.distance=camera.d.toFixed(3);
+  scene.dataset.traveler=camera.traveler.active?'visible':'off';scene.dataset.travelerField=camera.traveler.field.map(x=>x.toFixed(3)).join(',');scene.dataset.travelerPosition=camera.traveler.center.map(x=>x.toFixed(3)).join(',');
   scene.dataset.dive=camera.dive.toFixed(3);scene.dataset.rush=camera.rush.toFixed(3);
   scene.dataset.flowVelocity=camera.flow.speed.toFixed(3);scene.dataset.flowEnergy=camera.flow.energy.toFixed(3);scene.dataset.nearStretch=camera.stretch.toFixed(3);
   scene.dataset.zoom=view.zoom.toFixed(3);scene.dataset.yaw=view.yaw.toFixed(3);scene.dataset.roll=view.roll.toFixed(3);

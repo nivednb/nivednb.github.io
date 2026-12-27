@@ -30,12 +30,11 @@ test('layers smoothly crossfade without changing the dust budget or flashing',()
   assert(w.every((x,j)=>Math.abs(x-prev[j])<.04));prev=w;
  }
 });
-test('root and alternate homepage offer a standalone, accessible pilot entry',()=>{
+test('root and alternate homepage share the same in-world scene; standalone flight still exists',()=>{
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
  assert.equal(html,readFileSync(new URL('../nemix-planet/index.html',import.meta.url),'utf8'));
- assert.match(html,/id="pilot-link" href="\/nemix-planet\/flight\/"/);
- assert.match(html,/<dialog id="flight-dialog"/);
- assert.match(html,/id="flight-close"/);
+ assert.doesNotMatch(html,/flight-dialog|pilot-link|<iframe/);
+ assert.match(html,/id="world"/);
  const flight=readFileSync(new URL('../nemix-planet/flight/index.html',import.meta.url),'utf8');
  assert.match(flight,/id="tf2-world"/);assert.match(flight,/id="tf2-physics"/);
  assert.match(flight,/hypothetical/i);assert.match(flight,/href="\/" target="_top"/);

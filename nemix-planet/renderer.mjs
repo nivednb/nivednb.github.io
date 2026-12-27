@@ -1,4 +1,5 @@
-import {createIonizedNebula} from './ionized-nebula.mjs?v=nebula1';
+import {createIonizedNebula} from './ionized-nebula.mjs?v=traveler1';
+import {createTravelerGPU,createTravelerCanvas,travelerLensGLSL,noTraveler} from './torus-traveler.mjs?v=traveler1';
 import {cosmicWave,cosmicBrush} from './resonance.mjs?v=group1';
 import {warpSample,warpGLSL,bandSlot,stretchNear} from './warp.mjs?v=stretch8';
 import {acousticDisplacement,planetPressure,silentField} from './listening.mjs?v=life3';
@@ -31,6 +32,7 @@ uniform float groupFade;
 varying vec4 col;
 varying vec3 streak;
 ${warpGLSL}
+${travelerLensGLSL}
 float waveValue(int i){
  int block=i/4; int lane=i-block*4;
  vec4 v=soundWave[block];
@@ -146,6 +148,7 @@ void main(){
    tint=mix(ink,pressure>0.?vec3(.63,1.,.92):vec3(.61,.55,1.),soundEnergy*min(1.,abs(pressure)*2.1)*.52);
   }
   if(z<.15||level<.004){level=0.;uv=vec2(-2.);}
+  level*=travelerCaustic(uv,z,optics.y/optics.x);uv=travelerDeflect(uv,z,optics.y/optics.x);
   col=vec4(tint,level);streak=vec3(1.,0.,0.);gl_PointSize=min(17.,sz*optics.w);gl_Position=vec4(uv,0.,1.);return;
  }
  bool veil=layer>5.5;
@@ -242,6 +245,7 @@ void main(){
  streak=vec3(axis,tail);
  vec3 tint=ink*mix(.72,1.10,day+attr.z*.12);
  if((interior||world>0.||air>0.||(layer>2.1&&layer<2.5))&&soundEnergy>.001){vec3 resonating=pressure>0.?vec3(.66,1.,.92):vec3(.52,.56,1.);tint=mix(tint,resonating,soundEnergy*min(1.,abs(pressure)*2.5)*(interior?1.:.78));}
+ intensity*=travelerCaustic(uv,z,optics.y/optics.x);uv=travelerDeflect(uv,z,optics.y/optics.x);
  col=vec4(tint,intensity*cosmic.x);
  gl_PointSize=min(27.,attr.x*size*optics.w*(1.+tail));
  gl_Position=vec4(uv,0.,1.);
@@ -270,7 +274,8 @@ function gpu(canvas,gl,base){
  const slots=['p','ink','attr'].map(k=>gl.getAttribLocation(prog,k));
  slots.forEach(i=>gl.enableVertexAttribArray(i));
  let nebula=null;try{nebula=createIonizedNebula(gl,canvas);}catch(error){console.warn('Ionized nebula unavailable; preserving existing renderer.',error);}
- const u=Object.fromEntries(['eye','up','right','forward','optics','gust','time','wider','entry','flow','cosmic','soundEnergy','soundPhase','soundWave[0]','bodies[0]','neighbors[0]','neighborNormals[0]','groupFade'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+ let traveler=null;try{traveler=createTravelerGPU(gl);}catch(error){console.warn('Torus traveler unavailable:',error);}
+ const u=Object.fromEntries(['uTraveler','uTravelerDepth','uTravelerWake','eye','up','right','forward','optics','gust','time','wider','entry','flow','cosmic','soundEnergy','soundPhase','soundWave[0]','bodies[0]','neighbors[0]','neighborNormals[0]','groupFade'].map(k=>[k,gl.getUniformLocation(prog,k)]));
  const env=gl.createBuffer(),dynamic=gl.createBuffer(),city=gl.createBuffer(),galaxy=gl.createBuffer(),solar=gl.createBuffer(),swimmers=gl.createBuffer(),weatherBuffer=gl.createBuffer(),fleetBuffer=gl.createBuffer(),groupBuffer=gl.createBuffer(),dragonBuffer=gl.createBuffer(),emptyBodies=new Float32Array(20);let prior,priorGalaxy,priorEnvironment,priorGroup;gl.bindBuffer(gl.ARRAY_BUFFER,env);gl.bufferData(gl.ARRAY_BUFFER,base,gl.STATIC_DRAW);
  gl.clearColor(0,0,0,0);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  function draw(buffer,count){
@@ -279,10 +284,12 @@ function gpu(canvas,gl,base){
   gl.drawArrays(gl.POINTS,0,count);
  }
  return {mode:'webgl',nebulaCount:nebula?.count??0,draw(c,t,brush,pts,ratio,settled,audio=silence,outer=null){
-  gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
-  if(nebula){slots.forEach(i=>gl.disableVertexAttribArray(i));nebula.draw(c,ratio);gl.useProgram(prog);slots.forEach(i=>gl.enableVertexAttribArray(i));}
+  gl.viewport(0,0,canvas.width,canvas.height);gl.disable(gl.DEPTH_TEST);gl.useProgram(prog);slots.forEach(i=>gl.enableVertexAttribArray(i));gl.clear(gl.COLOR_BUFFER_BIT);
+  const ship=traveler?(c.traveler??noTraveler):noTraveler;
+  if(nebula){slots.forEach(i=>gl.disableVertexAttribArray(i));nebula.draw(c,ratio,ship);gl.useProgram(prog);slots.forEach(i=>gl.enableVertexAttribArray(i));}
   for(const name of ['eye','up','right','forward'])gl.uniform3fv(u[name],c[name]);
   gl.uniform4f(u.optics,c.fx,c.fy,c.center,ratio);
+  gl.uniform4fv(u.uTraveler,ship.field);gl.uniform1f(u.uTravelerDepth,ship.depth);gl.uniform2f(u.uTravelerWake,...ship.wake);
   gl.uniform4f(u.gust,brush.x,brush.y,brush.t,brush.strength);gl.uniform1f(u.time,t);gl.uniform1f(u.wider,c.outward);gl.uniform2f(u.entry,c.dive,c.rush);
   gl.uniform4f(u.flow,c.flow.phase,c.flow.shutter,c.flow.energy,c.stretch);
   const fades=c.cosmos??{local:1,system:0,galaxy:0};gl.uniform3f(u.cosmic,fades.local,fades.system,fades.galaxy);
@@ -307,17 +314,18 @@ function gpu(canvas,gl,base){
   if(outer?.fauna?.length){gl.bindBuffer(gl.ARRAY_BUFFER,swimmers);gl.bufferData(gl.ARRAY_BUFFER,outer.fauna,gl.DYNAMIC_DRAW);draw(swimmers,outer.fauna.length/stride);}
   if(outer?.expansion?.length){gl.bindBuffer(gl.ARRAY_BUFFER,fleetBuffer);gl.bufferData(gl.ARRAY_BUFFER,outer.expansion,gl.DYNAMIC_DRAW);draw(fleetBuffer,outer.expansion.length/stride);}
   if(outer?.dragon?.length){gl.bindBuffer(gl.ARRAY_BUFFER,dragonBuffer);gl.bufferData(gl.ARRAY_BUFFER,outer.dragon,gl.DYNAMIC_DRAW);draw(dragonBuffer,outer.dragon.length/stride);}
-  if(fades.local<.001)return;
+  if(fades.local>.001){
   draw(env,base.length/stride);
   if(settled!==prior){prior=settled;gl.bindBuffer(gl.ARRAY_BUFFER,city);gl.bufferData(gl.ARRAY_BUFFER,settled,gl.STATIC_DRAW);}
   draw(city,settled.length/stride);
   gl.bindBuffer(gl.ARRAY_BUFFER,dynamic);gl.bufferData(gl.ARRAY_BUFFER,pts,gl.DYNAMIC_DRAW);
-  draw(dynamic,pts.length/stride);
+  draw(dynamic,pts.length/stride);}
+  if(traveler&&ship.active){slots.forEach(i=>gl.disableVertexAttribArray(i));traveler.draw(c,t,ratio,ship);}
  }};
 }
 const splatKernels=Array.from({length:6},(_,r)=>{const a=[];for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++){const d=(x*x+y*y)/(r*r||1);if(d<=1)a.push(x,y,Math.exp(-3.9*d)*.72);}return a;});
 function software(canvas,ctx,base){
- let image;
+ const traveler=createTravelerCanvas(canvas,ctx);let image;
  function draw(c,t,brush,pts,pixelRatio,settled,audio=silence,outer=null){
   const acoustic=[0,0,0],touch=[0,0];
   const w=canvas.width,h=canvas.height,aspect=c.fy/c.fx;
@@ -474,6 +482,7 @@ function software(canvas,ctx,base){
   if(outer){cosmicBatch(outer.group,-1);cosmicBatch(outer.environment,-1);cosmicBatch(outer.galaxy,fades.galaxy);cosmicBatch(outer.system,fades.system);cosmicBatch(outer.fauna,-1);cosmicBatch(outer.expansion,-1);cosmicBatch(outer.dragon,-1);}
   if(fades.local>.001){batch(base);batch(settled);batch(pts);}
   ctx.putImageData(image,0,0);
+  if(c.traveler?.active){traveler.warp(image,c.traveler,c);traveler.draw(c,t,c.traveler);}
 
  }
  return {mode:'canvas',draw};
@@ -482,7 +491,7 @@ export function renderer(canvas,base,smallBase,force,onFallback){
  let gl=null;
  if(!force){
   try{
-   gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:false,alpha:true,depth:false,stencil:false,powerPreference:'low-power'});
+   gl=canvas.getContext('webgl',{antialias:false,preserveDrawingBuffer:false,alpha:true,depth:true,stencil:false,powerPreference:'low-power'});
    if(gl){
     const r=gpu(canvas,gl,base);
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();onFallback();},{once:true});
